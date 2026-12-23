@@ -110,7 +110,29 @@ enum NotchNewsSupport {
         return URL(string: "https://news.ycombinator.com/item?id=\(id)")
     }
 
+    /// Installed, with the island on and the page among its sections.
+    static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        NotchSupport.isEnabled(in: defaults) && AppFeature.notchNews.isAvailable(in: defaults)
+            && !(defaults.string(forKey: DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("news")
+    }
+
+    /// Hacker News first when it is on, then the feeds as typed.
+    static func sources(in defaults: UserDefaults = .standard) -> [NotchNewsSource] {
+        guard isEnabled(in: defaults) else { return [] }
+        var sources: [NotchNewsSource] = []
+        if defaults.bool(forKey: DefaultsKey.notchNewsHackerNews) {
+            sources.append(.hackerNews(minPoints: defaults.integer(forKey: DefaultsKey.notchNewsHackerNewsMinPoints)))
+        }
+        return sources + feeds(from: defaults.string(forKey: DefaultsKey.notchNewsFeeds) ?? "").urls.map { .feed($0) }
+    }
+
     // MARK: Network rules
+
+    /// A headline opens in the browser only as a web page.
+    static func allowsLink(_ url: URL) -> Bool {
+        let scheme = url.scheme?.lowercased()
+        return (scheme == "https" || scheme == "http") && url.host?.isEmpty == false
+    }
 
     /// Requests and every redirect stay on https.
     static func allowsRequest(to url: URL?) -> Bool {

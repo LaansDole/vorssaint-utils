@@ -12,6 +12,8 @@ enum NotchNewsTests {
         hackerNewsContracts(suite)
         mergeContracts(suite)
         featureContracts(suite)
+        linkContracts(suite)
+        serviceContracts(suite)
     }
 
     static let feed = URL(string: "https://example.com/blog/feed.xml")!
@@ -268,5 +270,153 @@ extension NotchNewsTests {
         let sk = FeatureStrings.notchNews(.sk)
         suite.expect(sk.points(1) == "1 bod" && sk.points(2) == "2 body" && sk.points(5) == "5 bodov" && sk.points(21) == "21 bodov",
                      "Slovak agrees by the whole number")
+    }
+}
+
+extension NotchNewsTests {
+    /// A service with a fetcher that answers only when the test says so, and
+    /// a clock the test moves.
+    private final class Harness {
+        var now = Date(timeIntervalSince1970: 1_798_000_000)
+        var requests: [URL] = []
+        var answers: [URL: NotchNewsFetchResult] = [:]
+        private var waiting: [(URL, (NotchNewsFetchResult) -> Void)] = []
+        lazy var service = NotchNewsService(fetch: { [unowned self] url, completion in
+            self.requests.append(url)
+            self.waiting.append((url, completion))
+        }, now: { [unowned self] in self.now })
+
+        /// Answers every request made so far and lets the main queue deliver.
+        func answer() {
+            let pending = waiting
+            waiting = []
+            for (url, completion) in pending { completion(answers[url] ?? .failed) }
+            settle()
+        }
+
+        func settle() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
+    static func serviceContracts(_ suite: TestSuite) {
+        let defaults = UserDefaults.standard
+        let saved = [DefaultsKey.notchEnabled, DefaultsKey.notchNewsHackerNews, DefaultsKey.notchNewsHackerNewsMinPoints,
+                     DefaultsKey.notchNewsFeeds, DefaultsKey.notchHiddenModules, AppFeature.notchNews.availabilityKey,
+                     AppFeature.notch.availabilityKey]
+            .map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+        defaults.set(true, forKey: AppFeature.notch.availabilityKey)
+        defaults.set(true, forKey: DefaultsKey.notchEnabled)
+        defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
+        defaults.set(150, forKey: DefaultsKey.notchNewsHackerNewsMinPoints)
+        defaults.set("https://a.example/feed\nhttp://b.example/feed\nhttps://c.example/rss", forKey: DefaultsKey.notchNewsFeeds)
+        defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+        let hn = NotchNewsSupport.hackerNewsURL(minPoints: 150)
+        let a = URL(string: "https://a.example/feed")!, c = URL(string: "https://c.example/rss")!
+
+        defaults.set(false, forKey: AppFeature.notchNews.availabilityKey)
+        suite.expect(!NotchNewsSupport.isEnabled() && NotchNewsSupport.sources().isEmpty,
+                     "uninstalled, News has no sources to read")
+        let off = Harness()
+        off.service.syncWithPreferences()
+        off.service.pageVisible = true
+        off.service.refreshNow()
+        suite.expect(off.requests.isEmpty && !off.service.running && !off.service.hasSources,
+                     "an uninstalled feature makes no request, however the page is asked")
+
+        defaults.set(true, forKey: AppFeature.notchNews.availabilityKey)
+        suite.expect(NotchNewsSupport.isEnabled()
+                        && NotchNewsSupport.sources() == [.hackerNews(minPoints: 150), .feed(a), .feed(c)],
+                     "installed, Hacker News at its points comes first, then the https feeds in order")
+        defaults.set("news", forKey: DefaultsKey.notchHiddenModules)
+        suite.expect(!NotchNewsSupport.isEnabled(), "a hidden News page stops the reading too")
+        defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+
+        let h = Harness()
+        h.answers[hn] = .data(Data("""
+        {"hits":[{"objectID":"1","title":"Story","url":"https://s.example/1","points":200,"num_comments":3,"created_at_i":1797900000}]}
+        """.utf8))
+        h.answers[a] = .data(Data("<rss><channel><title>A</title><item><title>From A</title><link>https://a.example/1</link><pubDate>Tue, 22 Dec 2026 10:00:00 +0000</pubDate></item></channel></rss>".utf8))
+        h.service.syncWithPreferences()
+        suite.expect(h.requests == [hn, a, c] && h.service.loading && h.service.running && h.service.hasSources,
+                     "starting reads every source at once")
+        h.answer()
+        suite.expect(h.service.items.map(\.title) == ["From A", "Story"] && !h.service.loading
+                        && h.service.failedHosts == ["c.example"] && h.service.lastRefresh == h.now,
+                     "the sources that answered show, newest first, and the one that did not is named by its host")
+        h.requests = []
+        h.service.pageVisible = true
+        suite.expect(h.requests.isEmpty, "opening the page right after a reading does not read again")
+        h.service.pageVisible = false
+        h.now = h.now.addingTimeInterval(NotchNewsSupport.appearInterval)
+        h.service.pageVisible = true
+        suite.expect(h.requests == [hn, a, c], "opening the page a minute later reads again")
+        h.answers[c] = .data(Data("<rss><channel><item><title>From C</title><link>https://c.example/1</link></item></channel></rss>".utf8))
+        h.answers[hn] = .data(Data("<html>".utf8))
+        h.answer()
+        suite.expect(h.service.items.map(\.title) == ["From A", "From C"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+                     "an answer that is not the search's counts as a failure of that source alone")
+        h.requests = []
+        h.service.refreshNow()
+        suite.expect(h.requests.isEmpty, "the refresh button waits a few seconds after a reading")
+        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
+        h.service.refreshNow()
+        suite.expect(h.requests.count == 3, "and reads again once they have passed")
+        h.service.refreshNow()
+        suite.expect(h.requests.count == 3, "a reading under way is not doubled")
+
+        h.service.pause()
+        suite.expect(h.service.paused && !h.service.loading && h.service.items.count == 2,
+                     "pausing with the island keeps what was read and forgets the reading under way")
+        h.answer()
+        suite.expect(h.service.items.map(\.title) == ["From A", "From C"],
+                     "an answer that arrives while paused is dropped")
+        h.requests = []
+        h.service.syncWithPreferences()
+        suite.expect(!h.service.paused && h.requests.isEmpty, "resuming soon after a reading does not read again")
+        h.now = h.now.addingTimeInterval(NotchNewsSupport.appearInterval)
+        h.service.pause()
+        h.service.syncWithPreferences()
+        suite.expect(h.requests.count == 3, "resuming after a while does")
+        h.answer()
+
+        h.requests = []
+        defaults.set("https://a.example/feed", forKey: DefaultsKey.notchNewsFeeds)
+        h.service.syncWithPreferences()
+        suite.expect(h.requests == [hn, a], "a changed feed list is read at once, without the feed removed")
+        h.answer()
+        suite.expect(h.service.items.map(\.title) == ["From A"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+                     "the removed feed's headlines go with it")
+
+        defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
+        defaults.set("", forKey: DefaultsKey.notchNewsFeeds)
+        h.requests = []
+        h.service.syncWithPreferences()
+        suite.expect(h.requests.isEmpty && !h.service.hasSources && h.service.items.isEmpty && h.service.failedHosts.isEmpty,
+                     "without a source nothing is asked and nothing is shown")
+
+        defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
+        h.service.syncWithPreferences()
+        h.answers[hn] = .data(Data("{\"hits\":[]}".utf8))
+        h.answer()
+        defaults.set(false, forKey: AppFeature.notchNews.availabilityKey)
+        h.requests = []
+        h.service.syncWithPreferences()
+        h.service.pageVisible = true
+        h.service.refreshNow()
+        suite.expect(!h.service.running && h.requests.isEmpty && h.service.items.isEmpty && h.service.lastRefresh == nil
+                        && !h.service.hasSources,
+                     "turning the feature off stops the reading, makes no request and keeps nothing")
+        h.service.stop()
+        off.service.stop()
+    }
+
+    static func linkContracts(_ suite: TestSuite) {
+        suite.expect(NotchNewsSupport.allowsLink(URL(string: "https://example.com/a")!)
+                        && NotchNewsSupport.allowsLink(URL(string: "http://example.com/a")!)
+                        && !NotchNewsSupport.allowsLink(URL(string: "file:///etc/hosts")!)
+                        && !NotchNewsSupport.allowsLink(URL(string: "x-apple.systempreferences:com.apple.preference")!),
+                     "only a web page is handed to the browser")
     }
 }

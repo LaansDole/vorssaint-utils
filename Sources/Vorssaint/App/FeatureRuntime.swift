@@ -400,6 +400,7 @@ final class FeatureRuntime: ObservableObject {
         },
         .notchNews: {
             if AppFeature.notch.isAvailable { NotchService.shared.syncWithPreferences() }
+            else { NotchNewsService.shared.stop() }
         },
         // Leaving folds the wings it rests in, and coming back greets.
         .notchMascot: {

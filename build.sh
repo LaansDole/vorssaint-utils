@@ -309,6 +309,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchWatchSupport.swift
         Sources/Vorssaint/Core/NotchNewsStrings.swift
         Sources/Vorssaint/Services/Notch/NotchNewsSupport.swift
+        Sources/Vorssaint/Services/Notch/NotchNewsService.swift
         Sources/Vorssaint/Core/NotchMascotStrings.swift
         Sources/Vorssaint/Services/Notch/NotchMascotSupport.swift
         Sources/Vorssaint/Services/CommandBar/CommandBarDropletMotion.swift
