@@ -947,6 +947,10 @@ enum DefaultsKey {
     static let notchWatchEnabled = "notchWatchEnabled"
     static let notchWatchSound = "notchWatchSound"
     static let notchWatchCondition = "notchWatchCondition"
+    // News: headlines from Hacker News and the feeds the person typed.
+    static let notchNewsHackerNews = "notchNewsHackerNews"
+    static let notchNewsHackerNewsMinPoints = "notchNewsHackerNewsMinPoints"
+    static let notchNewsFeeds = "notchNewsFeeds" // https addresses, one per line
     static let notchCalendarEnabled = "notchCalendarEnabled"
     static let notchCalendarCountdown = "notchCalendarCountdown"
     static let notchCalendarCountdownLead = "notchCalendarCountdownLead" // minutes before a start, chosen events included
@@ -1610,6 +1614,9 @@ enum Defaults {
         DefaultsKey.notchWatchEnabled: true,
         DefaultsKey.notchWatchSound: true,
         DefaultsKey.notchWatchCondition: NotchWatchCondition.changes.rawValue,
+        DefaultsKey.notchNewsHackerNews: true,
+        DefaultsKey.notchNewsHackerNewsMinPoints: NotchNewsSupport.defaultMinPoints,
+        DefaultsKey.notchNewsFeeds: "",
         DefaultsKey.notchEnabled: false,
         DefaultsKey.notchDisplay: NotchDisplay.automatic.rawValue,
         DefaultsKey.notchSilhouette: NotchSilhouette.capsule.rawValue,

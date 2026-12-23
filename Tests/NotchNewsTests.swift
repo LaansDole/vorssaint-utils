@@ -11,6 +11,7 @@ enum NotchNewsTests {
         dateContracts(suite)
         hackerNewsContracts(suite)
         mergeContracts(suite)
+        featureContracts(suite)
     }
 
     static let feed = URL(string: "https://example.com/blog/feed.xml")!
@@ -223,5 +224,49 @@ enum NotchNewsTests {
                         && NotchNewsSupport.isDue(last: now.addingTimeInterval(-60), now: now, interval: 60)
                         && NotchNewsSupport.isDue(last: now.addingTimeInterval(30), now: now, interval: 60),
                      "a reading is due when none was made, when the last is old enough, or when the clock went back")
+    }
+}
+
+extension NotchNewsTests {
+    /// The feature itself: opt-in, a plain https reader with no permission,
+    /// and three preferences that travel with a settings backup.
+    static func featureContracts(_ suite: TestSuite) {
+        suite.expect(!AppFeature.notchNews.installedByDefault
+                        && AppFeature.availabilityDefaults[AppFeature.notchNews.availabilityKey] as? Bool == false
+                        && !AppFeature.notch.initialInstallGroup.contains(.notchNews)
+                        && AppFeature.dynamicIslandExtensions.contains(.notchNews),
+                     "News waits on the Features page: an update or a fresh island never installs it")
+        suite.expect(AppFeature.notchNews.permissions.isEmpty && AppFeature.notchNews.enabledKeys.isEmpty
+                        && !AppFeature.notchNews.monitorsPermissionChanges
+                        && AppFeature.notchNews.group == .dynamicIsland
+                        && FeatureVisibilitySupport.features(for: .notch).contains(.notchNews),
+                     "it asks no permission and lives with the island's other extensions")
+        let keys = [DefaultsKey.notchNewsHackerNews, DefaultsKey.notchNewsHackerNewsMinPoints, DefaultsKey.notchNewsFeeds]
+        suite.expect(Defaults.registeredDefaults[DefaultsKey.notchNewsHackerNews] as? Bool == true
+                        && Defaults.registeredDefaults[DefaultsKey.notchNewsHackerNewsMinPoints] as? Int == 100
+                        && Defaults.registeredDefaults[DefaultsKey.notchNewsFeeds] as? String == ""
+                        && SettingsBackupSupport.exportKeys().isSuperset(of: keys),
+                     "Hacker News at 100 points and no feeds to begin with, all three carried by a backup")
+        for language in AppLanguage.allCases {
+            let text = FeatureStrings.notchNews(language)
+            let values = Mirror(reflecting: text).children.compactMap { $0.value as? String }
+            suite.expect(!values.contains { $0.isEmpty || $0.contains("\u{2014}") || $0.contains("...") },
+                         "every News string is written, without em dashes or three periods (\(language.rawValue))")
+            suite.expect([text.rejectedFormat, text.loadFailedFormat].allSatisfy { $0.contains("%@") }
+                            && [text.overLimitFormat, text.pointsOne, text.pointsFew, text.pointsMany,
+                                text.commentsOne, text.commentsFew, text.commentsMany].allSatisfy { $0.contains("%d") },
+                         "formats take their value (\(language.rawValue))")
+        }
+        let en = FeatureStrings.notchNews(.enUS)
+        suite.expect(en.points(1) == "1 point" && en.points(2) == "2 points" && en.comments(0) == "0 comments"
+                        && en.loadFailed("example.com") == "Couldn’t load example.com",
+                     "English counts agree with their number")
+        let ru = FeatureStrings.notchNews(.ru)
+        suite.expect(ru.points(1) == "1 очко" && ru.points(3) == "3 очка" && ru.points(5) == "5 очков"
+                        && ru.points(11) == "11 очков" && ru.points(21) == "21 очко" && ru.comments(22) == "22 комментария",
+                     "Russian agrees by the last digits")
+        let sk = FeatureStrings.notchNews(.sk)
+        suite.expect(sk.points(1) == "1 bod" && sk.points(2) == "2 body" && sk.points(5) == "5 bodov" && sk.points(21) == "21 bodov",
+                     "Slovak agrees by the whole number")
     }
 }
