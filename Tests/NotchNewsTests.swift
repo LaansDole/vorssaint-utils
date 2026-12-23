@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import Foundation
+
+enum NotchNewsTests {
+    static func run(_ suite: TestSuite) {
+        feedListContracts(suite)
+        rssContracts(suite)
+        atomContracts(suite)
+        dateContracts(suite)
+        hackerNewsContracts(suite)
+        mergeContracts(suite)
+    }
+
+    static let feed = URL(string: "https://example.com/blog/feed.xml")!
+
+    static let rss = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <channel>
+        <title>Example  Blog</title>
+        <link>https://example.com/</link>
+        <atom:link href="https://example.com/blog/feed.xml" rel="self" type="application/rss+xml"/>
+        <image><title>Logo</title><link>https://example.com/logo</link></image>
+        <item>
+          <title><![CDATA[Ships & <b>harbours</b>]]></title>
+          <link>https://example.com/ships</link>
+          <pubDate>Tue, 22 Dec 2026 10:30:00 +0000</pubDate>
+        </item>
+        <item>
+          <title>Tea &amp; biscuits
+             at four</title>
+          <link>
+            /tea
+          </link>
+          <dc:date>2026-12-21T08:00:00Z</dc:date>
+        </item>
+        <item><title>No link at all</title></item>
+        <item><title>A file</title><link>file:///etc/passwd</link></item>
+        <item><title>A script</title><link>javascript:alert(1)</link></item>
+        <item><title>   </title><link>https://example.com/untitled</link></item>
+        <item><title>Undated</title><link>http://example.com/undated</link><pubDate>someday</pubDate></item>
+      </channel>
+    </rss>
+    """
+
+    static let atom = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <title type="text">Atom Example</title>
+      <link href="https://atom.example/"/>
+      <updated>2026-12-22T12:00:00Z</updated>
+      <entry>
+        <title>First entry</title>
+        <link rel="self" href="https://atom.example/api/1"/>
+        <link rel="enclosure" href="https://atom.example/1.mp3"/>
+        <link rel="alternate" type="text/html" href="https://atom.example/first"/>
+        <link rel="related" href="https://atom.example/related"/>
+        <updated>2026-12-22T11:00:00Z</updated>
+        <published>2026-12-20T09:15:30.250+01:00</published>
+        <source><title>Somewhere else</title></source>
+        <author><name>Ann</name></author>
+      </entry>
+      <entry>
+        <title type="html"><![CDATA[Second entry]]></title>
+        <link href="second"/>
+        <updated>2026-12-19T00:00:00Z</updated>
+      </entry>
+    </feed>
+    """
+
+    private static func time(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+
+    private static func feedListContracts(_ suite: TestSuite) {
+        let list = NotchNewsSupport.feeds(from: """
+          https://example.com/feed.xml
+        http://example.com/plain.xml
+
+        HTTPS://Example.com/feed.xml
+        not a feed
+        https://
+        ftp://example.com/feed
+        https://user:secret@example.com/private.xml
+        https://other.example/rss?x=1
+        """)
+        suite.expect(list.urls.map(\.absoluteString) == ["https://example.com/feed.xml", "https://other.example/rss?x=1"],
+                     "only https addresses are read, blank lines are skipped and the same feed counts once")
+        suite.expect(list.rejected == ["http://example.com/plain.xml", "not a feed", "https://", "ftp://example.com/feed",
+                                       "https://user:secret@example.com/private.xml"],
+                     "plain http, other schemes, malformed lines and addresses carrying a password are named back")
+        let many = (1...13).map { "https://feed\($0).example/rss" }.joined(separator: "\n")
+        let capped = NotchNewsSupport.feeds(from: many)
+        suite.expect(capped.urls.count == NotchNewsSupport.maxFeeds && capped.overLimit == 3 && capped.rejected.isEmpty
+                        && capped.urls.first?.host == "feed1.example",
+                     "ten feeds are read, in the order typed, and the rest are counted")
+        suite.expect(NotchNewsSupport.feeds(from: " \n\n") == NotchNewsFeedList(), "an empty box has no feeds and no complaints")
+        suite.expect(NotchNewsSupport.allowsRequest(to: URL(string: "https://example.com/a"))
+                        && !NotchNewsSupport.allowsRequest(to: URL(string: "http://example.com/a"))
+                        && !NotchNewsSupport.allowsRequest(to: URL(string: "file:///tmp/a"))
+                        && !NotchNewsSupport.allowsRequest(to: nil),
+                     "a request or a redirect goes ahead only over https")
+    }
+
+    private static func rssContracts(_ suite: TestSuite) {
+        let items = NotchNewsSupport.feedItems(from: Data(rss.utf8), feed: feed) ?? []
+        suite.expect(items.map(\.title) == ["Ships & <b>harbours</b>", "Tea & biscuits at four", "Undated"],
+                     "RSS items keep CDATA titles as written and entity titles on one line; items without a title or a web link are left out")
+        suite.expect(items.map(\.link.absoluteString) == ["https://example.com/ships", "https://example.com/tea",
+                                                           "http://example.com/undated"],
+                     "a relative link is read against the feed's address, and the channel's own links are not items")
+        suite.expect(items.allSatisfy { $0.source == "Example Blog" && $0.points == nil && $0.discussion == nil },
+                     "the channel's title names the source, not its image's")
+        suite.expect(items.map(\.date) == [time("2026-12-22T10:30:00Z"), time("2026-12-21T08:00:00Z"), nil],
+                     "pubDate and dc:date are read, and a date that is not one is no date")
+        let untitled = "<rss><channel><item><title>One</title><link>https://example.com/1</link></item></channel></rss>"
+        suite.expect(NotchNewsSupport.feedItems(from: Data(untitled.utf8), feed: feed)?.first?.source == "example.com",
+                     "a feed without a title is named by its host")
+        let cut = "<rss><channel><title>Cut</title><item><title>Whole</title><link>https://example.com/w</link></item><item><title>Half"
+        suite.expect(NotchNewsSupport.feedItems(from: Data(cut.utf8), feed: feed)?.map(\.title) == ["Whole"],
+                     "a feed cut off partway still gives the items before the cut")
+        suite.expect(NotchNewsSupport.feedItems(from: Data("<html><body><item><title>x</title></item></body></html>".utf8), feed: feed) == nil
+                        && NotchNewsSupport.feedItems(from: Data("not xml".utf8), feed: feed) == nil
+                        && NotchNewsSupport.feedItems(from: Data(), feed: feed) == nil,
+                     "a web page, plain text or nothing at all is a failure, not an empty feed")
+        suite.expect(NotchNewsSupport.feedItems(from: Data("<rss><channel><title>Quiet</title></channel></rss>".utf8), feed: feed) == [],
+                     "a feed with no items is empty, not failed")
+        let long = "<rss><channel>" + (1...200).map { "<item><title>T\($0)</title><link>https://example.com/\($0)</link></item>" }.joined()
+            + "</channel></rss>"
+        suite.expect(NotchNewsSupport.feedItems(from: Data(long.utf8), feed: feed)?.count == NotchNewsSupport.maxItems,
+                     "a long feed gives only as many items as the page can show")
+    }
+
+    private static func atomContracts(_ suite: TestSuite) {
+        let items = NotchNewsSupport.feedItems(from: Data(atom.utf8), feed: URL(string: "https://atom.example/feeds/all.atom")!) ?? []
+        suite.expect(items.map(\.title) == ["First entry", "Second entry"]
+                        && items.allSatisfy { $0.source == "Atom Example" },
+                     "Atom entries keep their own titles, not their source's, under the feed's title")
+        suite.expect(items.map(\.link.absoluteString) == ["https://atom.example/first", "https://atom.example/feeds/second"],
+                     "the alternate link is the entry's page wherever it is listed, and a link without rel is one")
+        suite.expect(items.map(\.date) == [time("2026-12-20T08:15:30Z").addingTimeInterval(0.25), time("2026-12-19T00:00:00Z")],
+                     "published wins over updated, with fractions of a second and an offset; updated stands in alone")
+    }
+
+    private static func dateContracts(_ suite: TestSuite) {
+        let cases: [(String, String?)] = [
+            ("Tue, 22 Dec 2026 10:30:00 +0000", "2026-12-22T10:30:00Z"),
+            ("Tue, 22 Dec 2026 10:30:00 GMT", "2026-12-22T10:30:00Z"),
+            ("Tue, 22 Dec 2026 05:30:00 EST", "2026-12-22T10:30:00Z"),
+            ("22 Dec 2026 12:30:00 +0200", "2026-12-22T10:30:00Z"),
+            ("Tue, 22 Dec 2026 10:30 +0000", "2026-12-22T10:30:00Z"),
+            ("  2026-12-22T10:30:00Z ", "2026-12-22T10:30:00Z"),
+            ("2026-12-22T11:30:00+01:00", "2026-12-22T10:30:00Z"),
+            ("yesterday", nil), ("", nil),
+        ]
+        for (text, expected) in cases {
+            suite.expect(NotchNewsSupport.date(from: text) == expected.map(time), "date \"\(text)\" reads as \(expected ?? "none")")
+        }
+        let now = time("2026-12-22T10:30:00Z")
+        suite.expect(NotchNewsSupport.ageReference(now.addingTimeInterval(7200), now: now) == now
+                        && NotchNewsSupport.ageReference(now.addingTimeInterval(-60), now: now) == now.addingTimeInterval(-60),
+                     "a headline dated ahead of the clock is new, never in the future")
+    }
+
+    private static func hackerNewsContracts(_ suite: TestSuite) {
+        suite.expect(NotchNewsSupport.hackerNewsURL(minPoints: 250).absoluteString
+                        == "https://hn.algolia.com/api/v1/search?tags=front_page&numericFilters=points%3E%3D250&hitsPerPage=30"
+                        && NotchNewsSupport.hackerNewsURL(minPoints: 3).absoluteString.contains("points%3E%3D10&")
+                        && NotchNewsSupport.hackerNewsURL(minPoints: 99_999).absoluteString.contains("points%3E%3D1000&"),
+                     "the front page is asked for stories with the chosen points, kept within 10 and 1000")
+        let json = """
+        {"hits":[
+          {"objectID":"101","title":"A linked story","url":"https://example.org/story","points":321,"num_comments":45,"created_at_i":1798000000},
+          {"objectID":"102","title":"Ask HN: no link?","url":null,"points":150,"num_comments":12,"created_at_i":1798000600},
+          {"objectID":"103","title":"Odd link","url":"javascript:alert(1)","points":120,"num_comments":0,"created_at_i":1798000700},
+          {"objectID":"104","title":null,"url":"https://example.org/untitled","points":1},
+          {"objectID":"1&x=<y>","title":"Bad id","url":"https://example.org/bad"},
+          {"objectID":"105","title":"Bare","_tags":["story"]}
+        ],"nbHits":6}
+        """
+        let items = NotchNewsSupport.hackerNewsItems(from: Data(json.utf8)) ?? []
+        suite.expect(items.map(\.title) == ["A linked story", "Ask HN: no link?", "Odd link", "Bare"],
+                     "stories without a title or with an id that is not a number are left out")
+        suite.expect(items.map(\.link.absoluteString) == ["https://example.org/story", "https://news.ycombinator.com/item?id=102",
+                                                           "https://news.ycombinator.com/item?id=103",
+                                                           "https://news.ycombinator.com/item?id=105"],
+                     "a story without a link, or with one that is not a web page, opens its discussion")
+        suite.expect(items.map(\.discussion?.absoluteString) == (["101", "102", "103", "105"] as [String]).map {
+                            "https://news.ycombinator.com/item?id=\($0)" as String? }
+                        && items[0].points == 321 && items[0].comments == 45 && items[3].points == nil
+                        && items[0].date == Date(timeIntervalSince1970: 1_798_000_000) && items[3].date == nil
+                        && items.allSatisfy { $0.source == "Hacker News" },
+                     "every story carries its discussion, and its points, comments and time when given")
+        suite.expect(NotchNewsSupport.hackerNewsItems(from: Data("{\"hits\":[]}".utf8)) == []
+                        && NotchNewsSupport.hackerNewsItems(from: Data("<html>".utf8)) == nil
+                        && NotchNewsSupport.hackerNewsItems(from: Data("{\"message\":\"rate limited\"}".utf8)) == nil,
+                     "no stories is an empty list; an answer that is not the search's is a failure")
+    }
+
+    private static func mergeContracts(_ suite: TestSuite) {
+        func item(_ title: String, _ link: String, _ source: String, _ date: Date?, points: Int? = nil) -> NotchNewsItem {
+            NotchNewsItem(title: title, link: URL(string: link)!, source: source, date: date, points: points)
+        }
+        let base = time("2026-12-22T10:00:00Z")
+        let hn = [item("HN old", "https://a.example/old", "Hacker News", base.addingTimeInterval(-3600), points: 200),
+                  item("HN shared", "https://a.example/shared", "Hacker News", base.addingTimeInterval(-600), points: 300)]
+        let blog = [item("Blog new", "https://b.example/new", "Blog", base),
+                    item("Blog shared", "https://A.example/shared/#top", "Blog", base.addingTimeInterval(-10)),
+                    item("Blog undated 1", "https://b.example/u1", "Blog", nil),
+                    item("Blog undated 2", "https://b.example/u2", "Blog", nil)]
+        let merged = NotchNewsSupport.merge([hn, blog])
+        suite.expect(merged.map(\.title) == ["Blog new", "HN shared", "HN old", "Blog undated 1", "Blog undated 2"],
+                     "sources merge newest first, undated last in their own order, and a shared link shows once")
+        suite.expect(merged[1].points == 300, "the first source given keeps a shared story, so Hacker News keeps its points")
+        let many = (0..<50).map { item("T\($0)", "https://c.example/\($0)", "C", base.addingTimeInterval(Double($0))) }
+        let capped = NotchNewsSupport.merge([many, hn])
+        suite.expect(capped.count == NotchNewsSupport.maxItems && capped.first?.title == "T49" && capped.last?.title == "T20",
+                     "only the thirty newest are kept")
+        suite.expect(NotchNewsSupport.merge([]).isEmpty && NotchNewsSupport.merge([[], []]).isEmpty, "nothing merges to nothing")
+        let now = base
+        suite.expect(NotchNewsSupport.isDue(last: nil, now: now, interval: 60)
+                        && !NotchNewsSupport.isDue(last: now.addingTimeInterval(-59), now: now, interval: 60)
+                        && NotchNewsSupport.isDue(last: now.addingTimeInterval(-60), now: now, interval: 60)
+                        && NotchNewsSupport.isDue(last: now.addingTimeInterval(30), now: now, interval: 60),
+                     "a reading is due when none was made, when the last is old enough, or when the clock went back")
+    }
+}
