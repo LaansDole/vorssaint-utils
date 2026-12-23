@@ -433,7 +433,7 @@ extension AppFeature {
         case .notchAgents: return FeatureSettingsDestination(notch: .module(.agents))
         case .notchWatch: return FeatureSettingsDestination(notch: .module(.watch))
         case .notchMascot: return FeatureSettingsDestination(.notchMascot)
-        case .notchNews: return FeatureSettingsDestination(.notch)
+        case .notchNews: return FeatureSettingsDestination(notch: .module(.news))
         case .radialMenu: return FeatureSettingsDestination(.radialMenu)
         case .scratchpad:
             return FeatureSettingsDestination(.quickTools, sectionAnchor: .scratchpad)

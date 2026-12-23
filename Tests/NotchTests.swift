@@ -2927,6 +2927,14 @@ enum NotchTests {
         defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
         suite.expect(NotchSupport.modules(in: defaults) == [.system, .music, .controls, .mixer, .captures, .files, .tools, .calendar, .notifications, .timer, .camera, .downloads, .scratchpad, .agents, .watch],
                "module order ignores unknown ids and duplicates, preserving newly added modules")
+        defaults.set(true, forKey: AppFeature.notchNews.availabilityKey)
+        suite.expect(NotchSupport.modules(in: defaults).last == .news && NotchModule.allCases.last == .news
+                        && NotchModule.news.shortcutKey == "e",
+               "News, once installed, takes the last place and a key of its own")
+        defaults.set("news", forKey: DefaultsKey.notchHiddenModules)
+        suite.expect(!NotchSupport.modules(in: defaults).contains(.news), "and hides like any other page")
+        defaults.set("clipboard,unknown", forKey: DefaultsKey.notchHiddenModules)
+        defaults.set(false, forKey: AppFeature.notchNews.availabilityKey)
         suite.expect(NotchSupport.routesShelf(in: defaults) && NotchSupport.revealsShelfDrag(in: defaults),
                "the enabled notch replaces the file destination and reveals active drags")
         defaults.set(false, forKey: DefaultsKey.notchDragReveal)

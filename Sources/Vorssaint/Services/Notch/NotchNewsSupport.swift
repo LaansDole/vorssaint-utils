@@ -113,7 +113,7 @@ enum NotchNewsSupport {
     /// Installed, with the island on and the page among its sections.
     static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
         NotchSupport.isEnabled(in: defaults) && AppFeature.notchNews.isAvailable(in: defaults)
-            && !(defaults.string(forKey: DefaultsKey.notchHiddenModules) ?? "").split(separator: ",").contains("news")
+            && NotchSupport.modules(in: defaults).contains(.news)
     }
 
     /// Hacker News first when it is on, then the feeds as typed.
