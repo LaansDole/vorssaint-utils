@@ -726,7 +726,7 @@ struct NotchControlsLayout: Equatable {
 }
 
 enum NotchIdleContent: String, CaseIterable {
-    case none, battery, music, agents
+    case none, battery, music, agents, news
 }
 
 /// How urgently the charge is shown: amber for the early warning, red when low.
@@ -2002,6 +2002,7 @@ enum NotchSupport {
         case .battery: return AppFeature.monitorPower.isAvailable(in: defaults)
         case .music: return modules(in: defaults).contains(.music)
         case .agents: return NotchAgentSupport.sectionShows(in: defaults)
+        case .news: return NotchNewsSupport.isEnabled(in: defaults) && defaults.bool(forKey: DefaultsKey.notchNewsHackerNews)
         }
     }
 

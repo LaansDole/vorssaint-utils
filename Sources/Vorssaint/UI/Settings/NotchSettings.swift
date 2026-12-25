@@ -594,6 +594,10 @@ struct NotchSettings: View {
                         idleChoice(.agents, title: FeatureStrings.notchAgents(l10n.language).restingTitle, symbol: "sparkles",
                                    reason: pageReason(.agents, feature: .notchAgents), fix: pageAction(.agents, feature: .notchAgents))
                     }
+                    if NotchSupport.canRest(with: .news) || idle == NotchIdleContent.news.rawValue {
+                        idleChoice(.news, title: FeatureStrings.notchNews(l10n.language).restingTitle, symbol: "newspaper",
+                                   reason: newsRestingReason, fix: openNewsRestingSetup)
+                    }
                 }
                 if restingChoice == .battery { lowBatteryControls }
                 switchRow("menubar.rectangle", text.coverMenus, caption: text.coverMenusHint, isOn: $coversMenus)
@@ -933,6 +937,22 @@ struct NotchSettings: View {
         }
     }
 
+    /// With the page there and Hacker News switched off, that switch is what
+    /// brings the resting count back; it lives with the page's own settings.
+    private var newsRestingNeedsHackerNews: Bool {
+        AppFeature.notchNews.isAvailable && NotchSupport.modules().contains(.news)
+            && !UserDefaults.standard.bool(forKey: DefaultsKey.notchNewsHackerNews)
+    }
+
+    private var newsRestingReason: String {
+        newsRestingNeedsHackerNews ? editor.enableSetting(FeatureStrings.notchNews(l10n.language).hackerNews)
+            : pageReason(.news, feature: .notchNews)
+    }
+
+    private func openNewsRestingSetup() {
+        if newsRestingNeedsHackerNews { showModule(.news) } else { pageAction(.news, feature: .notchNews)() }
+    }
+
     private var clipboardFeedbackReason: String {
         let title = FeatureStrings.clipboard(l10n.language).title
         if !AppFeature.clipboardHistory.isAvailable { return AppFeature.clipboardHistory.enableReason(l10n) }
@@ -1001,6 +1021,7 @@ struct NotchSettings: View {
                             Image(systemName: symbol).font(.system(size: 11))
                             RoundedRectangle(cornerRadius: 4).fill(.black).frame(width: 20, height: 12)
                             if item == .battery || item == .agents { Text(item == .agents ? "62%" : "76%").font(.system(size: 9, weight: .medium)) }
+                            else if item == .news { Text(verbatim: "3").font(.system(size: 9, weight: .medium)) }
                             else { Image(systemName: item == .music ? "waveform" : "minus").font(.system(size: 9)) }
                         } else { Color.clear.frame(width: 50, height: 12) }
                     }.foregroundStyle(.white).padding(10).background(.black, in: Capsule())

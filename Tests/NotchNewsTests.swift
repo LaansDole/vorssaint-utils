@@ -15,6 +15,7 @@ enum NotchNewsTests {
         linkContracts(suite)
         serviceContracts(suite)
         unseenContracts(suite)
+        restingContracts(suite)
     }
 
     static let feed = URL(string: "https://example.com/blog/feed.xml")!
@@ -533,6 +534,48 @@ extension NotchNewsTests {
         suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 25,
                      "and starting again takes what is there as seen")
         h.service.stop()
+    }
+
+    /// Hacker News as what the closed island rests with: there only while the
+    /// page is read and its Hacker News source is on, and waiting otherwise.
+    static func restingContracts(_ suite: TestSuite) {
+        suite.expect(NotchIdleContent.allCases.map(\.rawValue) == ["none", "battery", "music", "agents", "news"]
+                        && Defaults.registeredDefaults[DefaultsKey.notchNewsHackerNews] as? Bool == true,
+                     "Hacker News comes last among the resting choices, and the saved ones keep their names")
+        let defaults = UserDefaults.standard
+        let keys = [DefaultsKey.notchEnabled, DefaultsKey.notchNewsHackerNews, DefaultsKey.notchHiddenModules,
+                    DefaultsKey.notchIdleContent, AppFeature.notchNews.availabilityKey, AppFeature.notch.availabilityKey]
+        let saved = keys.map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+        func allOn() {
+            defaults.set(true, forKey: AppFeature.notch.availabilityKey)
+            defaults.set(true, forKey: AppFeature.notchNews.availabilityKey)
+            defaults.set(true, forKey: DefaultsKey.notchEnabled)
+            defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
+            defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+        }
+        allOn()
+        defaults.set(NotchIdleContent.news.rawValue, forKey: DefaultsKey.notchIdleContent)
+        suite.expect(NotchSupport.canRest(with: .news) && NotchSupport.idleContent() == .news
+                        && NotchSupport.visibleIdleContent(isPlaying: false) == .news,
+                     "with the page read and Hacker News on, the island can rest with it")
+        let off: [(String, () -> Void)] = [
+            ("the island off", { defaults.set(false, forKey: DefaultsKey.notchEnabled) }),
+            ("News uninstalled", { defaults.set(false, forKey: AppFeature.notchNews.availabilityKey) }),
+            ("the News page hidden", { defaults.set("news", forKey: DefaultsKey.notchHiddenModules) }),
+            ("Hacker News switched off", { defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews) }),
+        ]
+        for (name, change) in off {
+            change()
+            suite.expect(!NotchSupport.canRest(with: .news) && NotchSupport.idleContent() == .none
+                            && defaults.string(forKey: DefaultsKey.notchIdleContent) == "news",
+                         "with \(name) the island rests with nothing, and the choice stays saved")
+            allOn()
+            suite.expect(NotchSupport.idleContent() == .news, "and it is back once \(name) is undone")
+        }
+        defaults.set(NotchIdleContent.none.rawValue, forKey: DefaultsKey.notchIdleContent)
+        suite.expect(NotchSupport.canRest(with: .news) && NotchSupport.idleContent() == .none,
+                     "being able to rest with Hacker News does not choose it")
     }
 
     static func linkContracts(_ suite: TestSuite) {

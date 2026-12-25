@@ -40,6 +40,32 @@ struct NotchNewsSettingsControls: View {
     }
 }
 
+/// One wing of the closed island resting with Hacker News: its mark on the
+/// left, fainter with nothing new, and on the right how many stories arrived
+/// since the page was last looked at.
+struct NotchNewsRestingWing: View {
+    let leading: Bool
+    @ObservedObject private var news = NotchNewsService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let text = FeatureStrings.notchNews(l10n.language)
+        if leading {
+            RoundedRectangle(cornerRadius: 2.5).fill(Color(.sRGB, red: 1, green: 0.4, blue: 0))
+                .frame(width: 11, height: 11)
+                .overlay(Text(verbatim: "Y").font(.system(size: 8, weight: .bold)).foregroundStyle(.white))
+                .opacity(news.unseenStoryCount == 0 ? 0.45 : 1)
+                .accessibilityElement()
+                .accessibilityLabel(text.restingTitle)
+        } else if let label = NotchNewsSupport.restingCountLabel(news.unseenStoryCount) {
+            Text(verbatim: label).font(.system(size: 9, weight: .medium)).monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .accessibilityLabel(text.restingUnseen(news.unseenStoryCount))
+        }
+    }
+}
+
 /// The page: the headlines, newest first, each a link to its page and,
 /// from Hacker News, to its discussion.
 struct NotchNewsView: View {
