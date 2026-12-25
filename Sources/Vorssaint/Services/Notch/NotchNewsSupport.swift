@@ -243,6 +243,30 @@ enum NotchNewsSupport {
     /// clock reads as new, never as "in 2 hours".
     static func ageReference(_ date: Date, now: Date) -> Date { min(date, now) }
 
+    // MARK: Resting count
+
+    /// How many stories the resting count remembers as seen.
+    static let maxSeenStories = 500
+
+    /// Hacker News stories not seen yet. Feed headlines never count.
+    static func unseenStoryCount(items: [NotchNewsItem], seen: [String]) -> Int {
+        let seen = Set(seen)
+        return items.filter { $0.discussion != nil && !seen.contains($0.id) }.count
+    }
+
+    /// The seen stories with these as the newest of them; past `limit` the
+    /// oldest are forgotten.
+    static func seenStories(_ seen: [String], adding items: [NotchNewsItem], limit: Int = maxSeenStories) -> [String] {
+        var added = Set<String>()
+        let ids = items.filter { $0.discussion != nil && added.insert($0.id).inserted }.map(\.id)
+        return Array((seen.filter { !added.contains($0) } + ids).suffix(limit))
+    }
+
+    /// What the resting island shows for a count: nothing for none, "9+" past nine.
+    static func restingCountLabel(_ count: Int) -> String? {
+        count <= 0 ? nil : count > 9 ? "9+" : String(count)
+    }
+
     // MARK: Merging
 
     /// Every source's headlines as one list: newest first, undated last,

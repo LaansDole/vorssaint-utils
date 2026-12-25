@@ -26,12 +26,21 @@ final class NotchNewsService: ObservableObject {
     @Published private(set) var lastRefresh: Date?
     /// Whether any source is chosen; without one the page offers Settings.
     @Published private(set) var hasSources = false
+    /// Hacker News stories that arrived since the page was last looked at,
+    /// for the resting island.
+    @Published private(set) var unseenStoryCount = 0
+    /// Oldest first, in memory only.
+    private(set) var seenStoryIDs: [String] = []
 
     private(set) var running = false
     private(set) var paused = false
     /// The page is on screen: opening it reads again when the last reading is old.
     var pageVisible = false {
-        didSet { if pageVisible, !oldValue { refreshIfDue(interval: NotchNewsSupport.appearInterval) } }
+        didSet {
+            guard pageVisible else { return }
+            markSeen(items)
+            if !oldValue { refreshIfDue(interval: NotchNewsSupport.appearInterval) }
+        }
     }
 
     private let fetch: Fetcher
@@ -42,6 +51,9 @@ final class NotchNewsService: ObservableObject {
     private var pending = 0
     private var sources: [NotchNewsSource] = []
     private var sourcesSignature = ""
+    /// The Hacker News source whose first reading was taken as seen, so the
+    /// stories already there at launch are not counted as new.
+    private var seededSource: NotchNewsSource?
 
     init(fetch: @escaping Fetcher = NotchNewsService.download, now: @escaping () -> Date = Date.init) {
         self.fetch = fetch
@@ -56,6 +68,7 @@ final class NotchNewsService: ObservableObject {
         sources = wanted
         sourcesSignature = signature
         hasSources = !wanted.isEmpty
+        if let seeded = seededSource, !wanted.contains(seeded) { seededSource = nil }
         if !running {
             running = true
             paused = false
@@ -98,6 +111,9 @@ final class NotchNewsService: ObservableObject {
         failedHosts = []
         loading = false
         lastRefresh = nil
+        seededSource = nil
+        seenStoryIDs = []
+        unseenStoryCount = 0
     }
 
     /// The page's refresh button; a tap right after a reading does nothing.
@@ -130,6 +146,7 @@ final class NotchNewsService: ObservableObject {
             items = []
             failedHosts = []
             loading = false
+            updateUnseen()
             return
         }
         loading = true
@@ -153,6 +170,22 @@ final class NotchNewsService: ObservableObject {
         loading = false
         items = NotchNewsSupport.merge(results.compactMap { $0 })
         failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
+        for case let (source, stories?) in zip(sources, results) where seededSource != source {
+            guard case .hackerNews = source else { continue }
+            seededSource = source
+            seenStoryIDs = NotchNewsSupport.seenStories(seenStoryIDs, adding: stories)
+        }
+        if pageVisible { markSeen(items) } else { updateUnseen() }
+    }
+
+    private func markSeen(_ items: [NotchNewsItem]) {
+        seenStoryIDs = NotchNewsSupport.seenStories(seenStoryIDs, adding: items)
+        updateUnseen()
+    }
+
+    private func updateUnseen() {
+        let count = NotchNewsSupport.unseenStoryCount(items: items, seen: seenStoryIDs)
+        if count != unseenStoryCount { unseenStoryCount = count }
     }
 
     /// Opens a headline, or its discussion, in the default browser.

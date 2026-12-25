@@ -14,6 +14,7 @@ enum NotchNewsTests {
         featureContracts(suite)
         linkContracts(suite)
         serviceContracts(suite)
+        unseenContracts(suite)
     }
 
     static let feed = URL(string: "https://example.com/blog/feed.xml")!
@@ -254,8 +255,10 @@ extension NotchNewsTests {
             let values = Mirror(reflecting: text).children.compactMap { $0.value as? String }
             suite.expect(!values.contains { $0.isEmpty || $0.contains("\u{2014}") || $0.contains("...") },
                          "every News string is written, without em dashes or three periods (\(language.rawValue))")
+            suite.expect(text.restingTitle == "Hacker News" && text.restingUnseenFormat.contains("Hacker News"),
+                         "Hacker News keeps its own name (\(language.rawValue))")
             suite.expect([text.rejectedFormat, text.loadFailedFormat].allSatisfy { $0.contains("%@") }
-                            && [text.overLimitFormat, text.pointsOne, text.pointsFew, text.pointsMany,
+                            && [text.overLimitFormat, text.restingUnseenFormat, text.pointsOne, text.pointsFew, text.pointsMany,
                                 text.commentsOne, text.commentsFew, text.commentsMany].allSatisfy { $0.contains("%d") },
                          "formats take their value (\(language.rawValue))")
         }
@@ -410,6 +413,126 @@ extension NotchNewsTests {
                      "turning the feature off stops the reading, makes no request and keeps nothing")
         h.service.stop()
         off.service.stop()
+    }
+
+    /// The resting island's count: Hacker News stories that arrived since the
+    /// page was last looked at, never the ones already there at launch.
+    static func unseenContracts(_ suite: TestSuite) {
+        func story(_ id: Int) -> NotchNewsItem {
+            NotchNewsItem(title: "S\(id)", link: URL(string: "https://s.example/\(id)")!, source: "Hacker News", date: nil,
+                          discussion: NotchNewsSupport.hackerNewsDiscussion(id: String(id)))
+        }
+        let post = NotchNewsItem(title: "Post", link: URL(string: "https://b.example/post")!, source: "Blog", date: nil)
+        suite.expect(NotchNewsSupport.unseenStoryCount(items: [story(1), story(2), post], seen: []) == 2
+                        && NotchNewsSupport.unseenStoryCount(items: [story(1), story(2), post], seen: [story(2).id]) == 1
+                        && NotchNewsSupport.unseenStoryCount(items: [post], seen: []) == 0
+                        && NotchNewsSupport.unseenStoryCount(items: [], seen: [story(1).id]) == 0,
+                     "only Hacker News stories not seen yet count, never a feed's headlines")
+        suite.expect(NotchNewsSupport.seenStories([], adding: [story(1), post, story(2), story(1)]) == [story(1).id, story(2).id],
+                     "seeing the page remembers its Hacker News stories once each, and no feed headline")
+        let many = NotchNewsSupport.seenStories([], adding: (1...600).map(story))
+        suite.expect(many.count == NotchNewsSupport.maxSeenStories && many.first == story(101).id && many.last == story(600).id,
+                     "five hundred seen stories are remembered, and the oldest are forgotten first")
+        let again = NotchNewsSupport.seenStories(many, adding: [story(101), story(601)])
+        suite.expect(again.count == NotchNewsSupport.maxSeenStories && again.first == story(103).id
+                        && again.suffix(2) == [story(101).id, story(601).id],
+                     "a story seen again counts as newly seen, so one still on the page is not forgotten")
+        suite.expect(NotchNewsSupport.restingCountLabel(0) == nil && NotchNewsSupport.restingCountLabel(1) == "1"
+                        && NotchNewsSupport.restingCountLabel(9) == "9" && NotchNewsSupport.restingCountLabel(10) == "9+"
+                        && NotchNewsSupport.restingCountLabel(250) == "9+" && NotchNewsSupport.restingCountLabel(-1) == nil,
+                     "the resting count shows 1 to 9 as written, more as 9+, and none as nothing")
+        suite.expect(FeatureStrings.notchNews(.enUS).restingUnseen(3) == "New on Hacker News: 3",
+                     "the count is read aloud with what it counts")
+
+        let defaults = UserDefaults.standard
+        let saved = [DefaultsKey.notchEnabled, DefaultsKey.notchNewsHackerNews, DefaultsKey.notchNewsHackerNewsMinPoints,
+                     DefaultsKey.notchNewsFeeds, DefaultsKey.notchHiddenModules, AppFeature.notchNews.availabilityKey,
+                     AppFeature.notch.availabilityKey]
+            .map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+        defaults.set(true, forKey: AppFeature.notch.availabilityKey)
+        defaults.set(true, forKey: AppFeature.notchNews.availabilityKey)
+        defaults.set(true, forKey: DefaultsKey.notchEnabled)
+        defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
+        defaults.set(150, forKey: DefaultsKey.notchNewsHackerNewsMinPoints)
+        defaults.set("https://a.example/feed", forKey: DefaultsKey.notchNewsFeeds)
+        defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+        let hn = NotchNewsSupport.hackerNewsURL(minPoints: 150)
+        let a = URL(string: "https://a.example/feed")!
+        func stories(_ ids: ClosedRange<Int>) -> NotchNewsFetchResult {
+            .data(Data(("{\"hits\":[" + ids.map { "{\"objectID\":\"\($0)\",\"title\":\"S\($0)\",\"url\":\"https://s.example/\($0)\"}" }
+                .joined(separator: ",") + "]}").utf8))
+        }
+        func posts(_ ids: ClosedRange<Int>) -> NotchNewsFetchResult {
+            .data(Data(("<rss><channel><title>A</title>" + ids.map { "<item><title>P\($0)</title><link>https://a.example/\($0)</link></item>" }
+                .joined() + "</channel></rss>").utf8))
+        }
+        let h = Harness()
+        /// Reads again as the refresh button would, once it is allowed to.
+        func read() {
+            h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
+            h.service.refreshNow()
+            h.answer()
+        }
+        h.answers[hn] = .failed
+        h.answers[a] = posts(1...1)
+        h.service.syncWithPreferences()
+        h.answer()
+        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.isEmpty, "a feed's headlines alone count nothing")
+        h.answers[hn] = stories(1...2)
+        read()
+        suite.expect(h.service.items.count == 3 && h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 2,
+                     "the first reading that answers is taken as seen, so starting shows no backlog")
+        h.answers[hn] = stories(1...4)
+        h.answers[a] = posts(1...2)
+        read()
+        suite.expect(h.service.items.count == 6 && h.service.unseenStoryCount == 2,
+                     "two new stories and a new feed headline later, two are unseen")
+        h.service.pause()
+        h.service.syncWithPreferences()
+        suite.expect(h.service.unseenStoryCount == 2, "the count stays while the island is away")
+        h.service.pageVisible = true
+        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 4, "opening the page clears the count")
+        h.answers[hn] = stories(1...5)
+        read()
+        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 5,
+                     "a story read in while the page is open is seen already")
+        h.service.pageVisible = false
+        h.answers[hn] = stories(1...6)
+        read()
+        suite.expect(h.service.unseenStoryCount == 1, "closed again, the next new story counts")
+        h.answers[hn] = .failed
+        read()
+        suite.expect(h.service.unseenStoryCount == 0, "with Hacker News unreachable there is nothing to count")
+        h.answers[hn] = stories(1...6)
+        read()
+        suite.expect(h.service.unseenStoryCount == 1, "and back, the unseen story is still the only one")
+
+        defaults.set(300, forKey: DefaultsKey.notchNewsHackerNewsMinPoints)
+        let hn300 = NotchNewsSupport.hackerNewsURL(minPoints: 300)
+        h.answers[hn300] = stories(20...29)
+        h.service.syncWithPreferences()
+        h.answer()
+        suite.expect(h.service.unseenStoryCount == 0, "other minimum points bring another page, taken as seen like the first")
+        defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
+        h.service.syncWithPreferences()
+        h.answer()
+        defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
+        h.answers[hn300] = stories(20...31)
+        h.service.syncWithPreferences()
+        h.answer()
+        suite.expect(h.service.unseenStoryCount == 0, "Hacker News switched off and on starts from what is there")
+        h.answers[hn300] = stories(20...44)
+        read()
+        suite.expect(h.service.unseenStoryCount == 13 && NotchNewsSupport.restingCountLabel(h.service.unseenStoryCount) == "9+",
+                     "many new stories are all counted")
+        h.service.stop()
+        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.isEmpty, "turned off, nothing seen is kept")
+        h.service.syncWithPreferences()
+        h.answer()
+        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 25,
+                     "and starting again takes what is there as seen")
+        h.service.stop()
     }
 
     static func linkContracts(_ suite: TestSuite) {
