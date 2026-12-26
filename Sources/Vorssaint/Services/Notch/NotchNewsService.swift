@@ -83,7 +83,7 @@ final class NotchNewsService: ObservableObject {
         } else if paused {
             paused = false
             startTimer()
-            refreshIfDue(interval: NotchNewsSupport.appearInterval)
+            if changed { refresh() } else { refreshIfDue(interval: NotchNewsSupport.appearInterval) }
         } else if changed {
             // A source added or removed shows soon, not a quarter hour on.
             refreshOnceSettled()
@@ -97,6 +97,9 @@ final class NotchNewsService: ObservableObject {
         guard running, !paused else { return }
         paused = true
         timer?.invalidate(); timer = nil
+        // A reading cut short gave nothing, so another is due as soon as the
+        // island is back.
+        if loading { lastRefresh = nil }
         dropReading()
     }
 

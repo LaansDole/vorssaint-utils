@@ -491,11 +491,23 @@ extension NotchNewsTests {
                      "an answer that arrives while paused is dropped")
         h.requests = []
         h.service.syncWithPreferences()
-        suite.expect(!h.service.paused && h.requests.isEmpty, "resuming soon after a reading does not read again")
+        suite.expect(!h.service.paused && h.requests == [hn, a, c],
+                     "back, the island reads again at once: the reading it cut short gave nothing")
+        h.answer()
+        h.requests = []
+        h.service.pause()
+        h.service.syncWithPreferences()
+        suite.expect(h.requests.isEmpty, "resuming soon after a finished reading does not read again")
         h.now = h.now.addingTimeInterval(NotchNewsSupport.appearInterval)
         h.service.pause()
         h.service.syncWithPreferences()
         suite.expect(h.requests.count == 3, "resuming after a while does")
+        h.answer()
+        h.requests = []
+        h.service.pause()
+        defaults.set("https://c.example/rss", forKey: DefaultsKey.notchNewsFeeds)
+        h.service.syncWithPreferences()
+        suite.expect(h.requests == [hn, c], "sources changed while the island was away are read once it is back")
         h.answer()
 
         h.requests = []
