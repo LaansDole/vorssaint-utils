@@ -124,9 +124,10 @@ final class NotchNewsService: ObservableObject {
         restingStories = []
     }
 
-    /// The page's refresh button; a tap right after a reading does nothing.
+    /// The page's button after a reading failed: tries again at once, unless
+    /// a reading is under way.
     func refreshNow() {
-        refreshIfDue(interval: NotchNewsSupport.manualInterval)
+        if !loading { refresh() }
     }
 
     private func refreshIfDue(interval: TimeInterval) {

@@ -476,10 +476,9 @@ extension NotchNewsTests {
                      "an answer that is not the search's is a failure of that source alone, and what it last gave stays")
         h.requests = []
         h.service.refreshNow()
-        suite.expect(h.requests.isEmpty, "the refresh button waits a few seconds after a reading")
-        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
-        h.service.refreshNow()
-        suite.expect(h.requests.count == 3, "and reads again once they have passed")
+        suite.expect(h.requests == [hn, a, c], "trying again reads at once, however soon after the reading that failed")
+        suite.expect(h.service.loading && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+                     "and the failure, with its button, stays while it does")
         h.service.refreshNow()
         suite.expect(h.requests.count == 3, "a reading under way is not doubled")
 
@@ -535,7 +534,6 @@ extension NotchNewsTests {
                      "the removed feed's headlines go with it")
         let whole = h.answers
         h.answers = [:]
-        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
         h.service.refreshNow()
         h.answer()
         suite.expect(h.service.items.map(\.title) == ["From A", "Story"]
@@ -560,7 +558,7 @@ extension NotchNewsTests {
         h.service.syncWithPreferences()
         h.answers[hn] = .data(Data("{\"hits\":[]}".utf8))
         h.answer()
-        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
+        suite.expect(h.service.failedHosts.isEmpty, "a reading every source answered leaves nothing to try again")
         h.service.refreshNow()
         suite.expect(h.service.loading && h.cancelled.isEmpty, "an answered reading has nothing left to end")
         defaults.set(false, forKey: AppFeature.notchNews.availabilityKey)
@@ -691,9 +689,8 @@ extension NotchNewsTests {
                 .joined() + "</channel></rss>").utf8))
         }
         let h = Harness()
-        /// Reads again as the refresh button would, once it is allowed to.
+        /// Reads again as the refresh button would.
         func read() {
-            h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
             h.service.refreshNow()
             h.answer()
         }

@@ -197,7 +197,8 @@ struct NotchNewsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .notchBand(trailing: {
-            if news.hasSources {
+            // Only to try again: headlines are read on their own otherwise.
+            if !news.failedHosts.isEmpty {
                 NotchIconButton(symbol: "arrow.clockwise", title: text.refresh) { news.refreshNow() }
                     .disabled(news.loading)
             }
