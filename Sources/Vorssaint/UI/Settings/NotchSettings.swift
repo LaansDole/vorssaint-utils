@@ -576,7 +576,7 @@ struct NotchSettings: View {
     private var activityPage: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsCard(title: editor.resting) {
-                HStack(alignment: .top, spacing: 10) {
+                NotchRestingTileGrid {
                     // With the companion on, the island rests with it when it
                     // has nothing else to show, so that choice is the companion,
                     // unless it hides in the island when idle.
@@ -619,7 +619,7 @@ struct NotchSettings: View {
                 let reserves = ![volumeAvailable, brightnessAvailable, keyboardLightAvailable, microphoneAvailable,
                                  batteryAvailable || !hasBattery, accessoriesAvailable, clipboardAvailable, capturesAvailable,
                                  musicAvailable].allSatisfy { $0 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: NotchLayout.settingsTileMinimum), spacing: 10)], spacing: 10) {
                     toggleCard(text.volume, symbol: "speaker.wave.2", value: $volume, available: volumeAvailable,
                                reason: AppFeature.mixer.enableReason(l10n), reservesReason: reserves,
                                unavailableAction: { AppFeature.mixer.showInFeatures() })
@@ -1025,7 +1025,9 @@ struct NotchSettings: View {
                             else { Image(systemName: item == .music ? "waveform" : "minus").font(.system(size: 9)) }
                         } else { Color.clear.frame(width: 50, height: 12) }
                     }.foregroundStyle(.white).padding(10).background(.black, in: Capsule())
-                    Text(title).font(.system(size: 11, weight: .medium))
+                    // One line in every language: a long name shrinks a little rather than wrap.
+                    Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
                 }.frame(maxWidth: .infinity).padding(.vertical, 14)
                     .background(marked ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain).accessibilityAddTraits(restingChoice == item ? .isSelected : [])
@@ -1177,5 +1179,48 @@ private struct NotchSilhouetteSample: View {
         .scaleEffect(0.5)
         .frame(width: 200, height: 24)
         .accessibilityHidden(true)
+    }
+}
+
+/// The At rest tiles: one row while each keeps its minimum width, otherwise
+/// two balanced rows, every tile as wide as the others and a second row
+/// starting under the first tile. What a waiting tile says hangs below it.
+private struct NotchRestingTileGrid: Layout {
+    var spacing = NotchLayout.rowSpacing
+
+    private func tileWidth(_ width: CGFloat, count: Int) -> (columns: Int, width: CGFloat) {
+        let columns = NotchLayout.restingTileColumns(count: count, width: width, spacing: spacing)
+        return (columns, max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns)))
+    }
+
+    /// Each row is as tall as its tallest tile.
+    private func rowHeights(_ subviews: Subviews, columns: Int, tile: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: columns).map { start in
+            subviews[start..<min(start + columns, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: tile, height: nil)).height }.max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let count = subviews.count
+        let width = proposal.width
+            ?? CGFloat(count) * NotchLayout.settingsTileMinimum + CGFloat(max(0, count - 1)) * spacing
+        guard count > 0, width.isFinite else { return .zero }
+        let (columns, tile) = tileWidth(width, count: count)
+        let rows = rowHeights(subviews, columns: columns, tile: tile)
+        return CGSize(width: width, height: rows.reduce(0, +) + CGFloat(rows.count - 1) * spacing)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let (columns, tile) = tileWidth(bounds.width, count: subviews.count)
+        let rows = rowHeights(subviews, columns: columns, tile: tile)
+        var y = bounds.minY
+        for (index, subview) in subviews.enumerated() {
+            let column = index % columns
+            if column == 0, index > 0 { y += rows[index / columns - 1] + spacing }
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (tile + spacing), y: y), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: tile, height: nil))
+        }
     }
 }

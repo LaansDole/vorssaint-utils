@@ -296,6 +296,15 @@ enum NotchLayout {
     /// detail, a hosted utility) still get a readable page inside a preset.
     static let pageContentHeight: CGFloat = 320
     static let rowSpacing: CGFloat = 10
+    /// What a tile of a Settings grid keeps at least, as wide as its label needs.
+    static let settingsTileMinimum: CGFloat = 116
+    /// How many of the At rest tiles share a row `width` wide: all of them
+    /// while each keeps its minimum, otherwise half, so two rows stay
+    /// balanced (three and two, never four and one). Up to three never wrap.
+    static func restingTileColumns(count: Int, width: CGFloat, spacing: CGFloat = rowSpacing) -> Int {
+        guard count > 3, CGFloat(count) * settingsTileMinimum + CGFloat(count - 1) * spacing > width else { return max(1, count) }
+        return (count + 1) / 2
+    }
     /// The home page's card row: the player's 56-point cover inside its padding.
     static let cardHeight: CGFloat = 80
     static let minimumCardHeight: CGFloat = 68

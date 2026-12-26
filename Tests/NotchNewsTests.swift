@@ -16,6 +16,20 @@ enum NotchNewsTests {
         serviceContracts(suite)
         unseenContracts(suite)
         restingContracts(suite)
+        tileContracts(suite)
+    }
+
+    /// The At rest tiles in Settings: one row while each keeps 116 points,
+    /// otherwise two balanced rows.
+    static func tileContracts(_ suite: TestSuite) {
+        func columns(_ width: CGFloat) -> [Int] { (1...5).map { NotchLayout.restingTileColumns(count: $0, width: width) } }
+        suite.expect(columns(486) == [1, 2, 3, 2, 3], "in the narrowest window five tiles are three and two, four are two and two")
+        suite.expect(columns(914) == [1, 2, 3, 4, 5], "a wide window keeps every tile in one row")
+        suite.expect(columns(0) == [1, 2, 3, 2, 3], "three tiles or fewer never wrap")
+        suite.expect(NotchLayout.restingTileColumns(count: 5, width: 620) == 5 && NotchLayout.restingTileColumns(count: 5, width: 619) == 3
+                        && NotchLayout.restingTileColumns(count: 4, width: 494) == 4 && NotchLayout.restingTileColumns(count: 4, width: 493) == 2,
+                     "the row wraps exactly where a tile would get under 116 points")
+        suite.expect(NotchLayout.restingTileColumns(count: 0, width: 500) == 1, "no tiles still make one column")
     }
 
     static let feed = URL(string: "https://example.com/blog/feed.xml")!
