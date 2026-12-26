@@ -142,6 +142,28 @@ enum NotchMusicVisibilityTests {
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) { change() }
     }
 
+    /// Resting with a headline, the island is centred on the camera, so
+    /// opening it does not move its centre.
+    private static func headlineContracts(_ suite: TestSuite, defaults: UserDefaults) {
+        let playback = NotchMusicService.shared.playback
+        NotchMusicService.shared.playback = nil
+        defaults.set(NotchIdleContent.news.rawValue, forKey: DefaultsKey.notchIdleContent)
+        defer {
+            defaults.set(NotchIdleContent.none.rawValue, forKey: DefaultsKey.notchIdleContent)
+            NotchMusicService.shared.playback = playback
+        }
+        let service = Service()
+        service.geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeAreaTop: 32,
+                                         cameraWidth: 180, menuBarHeight: 32, compactSideRoom: 185)
+        suite.expect(service.restsWithNews && service.surfaceSize.width == 120 + 180 + 120 && service.surfaceShift == 0,
+                     "the island resting with a headline has even sides around the camera")
+        service.hoverEmphasized = true
+        suite.expect(service.surfaceSize.width > 120 + 180 + 120 && service.surfaceShift == 0, "its pulse grows around the same centre")
+        service.hoverEmphasized = false
+        service.expanded = true
+        suite.expect(service.surfaceShift == 0, "and opening it does not move it")
+    }
+
     static func run(_ suite: TestSuite) {
         let domain = "com.vorssaint.tests.notch-music-visibility"
         let defaults = UserDefaults(suiteName: domain)!
@@ -529,6 +551,8 @@ enum NotchMusicVisibilityTests {
         resting.geometry.compactSideRoom = 20
         suite.expect(resting.surfaceSize == resting.geometry.restingSize(showsContent: false),
                      "menus that leave no wings keep the companion out instead of under the camera")
+
+        headlineContracts(suite, defaults: defaults)
 
         // The Command Bar inside the island takes its own size and closes with it.
         let bar = Service()

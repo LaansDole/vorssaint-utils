@@ -320,6 +320,18 @@ enum NotchNewsSupport {
     /// both show whole.
     static func restingHeadlineLines(stripHeight: CGFloat) -> Int { stripHeight >= 28 ? 2 : 1 }
 
+    /// The mark's side in a wing wide enough for words.
+    static func restingMarkSide(stripHeight: CGFloat) -> CGFloat { min(20, stripHeight - 10) }
+
+    /// What stands beside the mark: the story's points and its age under
+    /// them, or the points alone in a strip with room for one line.
+    static func restingDetails(of story: NotchNewsItem?, stripHeight: CGFloat,
+                               language: AppLanguage) -> (points: String?, age: String?) {
+        let points = (story?.points).map(FeatureStrings.notchNews(language).points)
+        if points != nil, restingHeadlineLines(stripHeight: stripHeight) == 1 { return (points, nil) }
+        return (points, story?.date.map { age(of: $0, locale: language.formattingLocale()) })
+    }
+
     // MARK: Merging
 
     /// Every source's headlines as one list: newest first, undated last,

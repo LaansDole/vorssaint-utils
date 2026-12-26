@@ -611,6 +611,23 @@ extension NotchNewsTests {
                         && [28, 33, 38].allSatisfy { NotchNewsSupport.restingHeadlineLines(stripHeight: $0) == 2 },
                      "a headline takes two lines where the strip is high enough to show both, else one")
 
+        func details(_ points: Int?, hours: Double?, strip: CGFloat = 33, _ language: AppLanguage = .enUS) -> [String?] {
+            let story = NotchNewsItem(title: "D", link: URL(string: "https://s.example/d")!, source: NotchNewsSupport.hackerNewsName,
+                                      date: hours.map { Date(timeIntervalSinceNow: -$0 * 3600 - 5) }, points: points)
+            let details = NotchNewsSupport.restingDetails(of: story, stripHeight: strip, language: language)
+            return [details.points, details.age]
+        }
+        suite.expect(details(1201, hours: 18) == ["1201 points", "18 hr. ago"] && details(446, hours: 16, .de) == ["446 Punkte", "vor 16 Std."],
+                     "beside the mark stand the story's points and its age, in the app's language")
+        suite.expect(details(nil, hours: 18) == [nil, "18 hr. ago"] && details(446, hours: nil) == ["446 points", nil]
+                        && details(nil, hours: nil) == [nil, nil],
+                     "a story without points shows its age alone, and one without a date its points alone")
+        suite.expect(details(446, hours: 16, strip: 27.9) == ["446 points", nil] && details(nil, hours: 16, strip: 27.9) == [nil, "16 hr. ago"]
+                        && details(446, hours: 16, strip: 28) == ["446 points", "16 hr. ago"],
+                     "a strip with room for one line keeps the points")
+        suite.expect([24, 28, 30, 33, 38].map { NotchNewsSupport.restingMarkSide(stripHeight: $0) } == [14, 18, 20, 20, 20],
+                     "the mark keeps five points above and below it, up to its full size")
+
         func index(_ seconds: TimeInterval, _ count: Int) -> Int? {
             NotchNewsSupport.restingIndex(at: Date(timeIntervalSince1970: seconds), count: count)
         }

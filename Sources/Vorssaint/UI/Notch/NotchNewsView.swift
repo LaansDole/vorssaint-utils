@@ -62,17 +62,16 @@ private struct NotchNewsRestingStory<Content: View>: View {
 }
 
 enum NotchNewsResting {
-    static let markSide: CGFloat = 11
-    /// Between the mark and the text after it.
+    /// Between the capsule's mark and the headline after it.
     static let markGap: CGFloat = 5
     /// Between what a wing shows and the camera, the same on both sides of it.
     static let cameraGap: CGFloat = 6
 
     /// Hacker News' own mark, always at full strength.
-    static var mark: some View {
-        RoundedRectangle(cornerRadius: 2.5).fill(Color(.sRGB, red: 1, green: 0.4, blue: 0))
-            .frame(width: markSide, height: markSide)
-            .overlay(Text(verbatim: "Y").font(.system(size: 8, weight: .bold)).foregroundStyle(.white))
+    static func mark(side: CGFloat = 11) -> some View {
+        RoundedRectangle(cornerRadius: side * 2.5 / 11).fill(Color(.sRGB, red: 1, green: 0.4, blue: 0))
+            .frame(width: side, height: side)
+            .overlay(Text(verbatim: "Y").font(.system(size: side * 8 / 11, weight: .bold)).foregroundStyle(.white))
     }
 
     /// A story's words, cut with an ellipsis at the end of the last line.
@@ -81,19 +80,20 @@ enum NotchNewsResting {
             .lineLimit(lines).truncationMode(.tail).multilineTextAlignment(.leading)
     }
 
-    /// A story's points, smaller than its words.
-    static func points(_ text: String) -> some View {
-        Text(verbatim: text).font(.system(size: 9, weight: .medium)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.9)
+    /// A story's points or its age, whole in the narrowest wing with words:
+    /// a Dutch or Russian age needs less than three quarters of its size there.
+    static func detail(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 10, weight: .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.55)
     }
 }
 
-/// One wing of the closed island resting with Hacker News: the mark and the
-/// story's points on the left, the whole headline on the right, both against
-/// the camera. The camera is black in a black island, so words on both sides
-/// of it would read as a sentence with a hole. In a wing too narrow for
-/// words, the mark and the bare points. Before the first reading, the mark
-/// alone.
+/// One wing of the closed island resting with Hacker News: on the left the
+/// mark at the island's end with the story's points and age after it, on the
+/// right the whole headline against the camera. The camera is black in a
+/// black island, so a headline on both sides of it would read as a sentence
+/// with a hole. In a wing too narrow for words, a small mark and the bare
+/// points, both against the camera. Before the first reading, the mark alone.
 struct NotchNewsRestingWing: View {
     let leading: Bool
     let wing: CGFloat
@@ -101,13 +101,14 @@ struct NotchNewsRestingWing: View {
     /// What the wing keeps clear at the island's end, past its shoulder.
     let edgeInset: CGFloat
     @ObservedObject private var l10n = L10n.shared
+    private var readsWords: Bool { wing >= NotchNewsSupport.restingHeadlineWing }
 
     var body: some View {
         NotchNewsRestingStory { story in
             content(story)
                 .padding(leading ? .leading : .trailing, edgeInset)
                 .padding(leading ? .trailing : .leading, NotchNewsResting.cameraGap)
-                .frame(width: wing, alignment: leading ? .trailing : .leading)
+                .frame(width: wing, alignment: leading && !readsWords ? .trailing : .leading)
                 // The headline is read once, from the left wing.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)
@@ -116,20 +117,23 @@ struct NotchNewsRestingWing: View {
     }
 
     @ViewBuilder private func content(_ story: NotchNewsItem?) -> some View {
-        let readsWords = wing >= NotchNewsSupport.restingHeadlineWing
-        if leading {
-            HStack(spacing: NotchNewsResting.markGap) {
-                NotchNewsResting.mark
-                if readsWords, let points = story?.points {
-                    NotchNewsResting.points(FeatureStrings.notchNews(l10n.language).points(points))
-                        .foregroundStyle(.white.opacity(0.7))
+        if leading, readsWords {
+            let details = NotchNewsSupport.restingDetails(of: story, stripHeight: stripHeight, language: l10n.language)
+            HStack(spacing: 6) {
+                NotchNewsResting.mark(side: NotchNewsSupport.restingMarkSide(stripHeight: stripHeight))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let points = details.points { NotchNewsResting.detail(points).foregroundStyle(.white) }
+                    if let age = details.age { NotchNewsResting.detail(age).foregroundStyle(.white.opacity(0.6)) }
                 }
             }
+        } else if leading {
+            NotchNewsResting.mark()
         } else if readsWords, let story {
             NotchNewsResting.headline(story.title,
                                       lines: NotchNewsSupport.restingHeadlineLines(stripHeight: stripHeight))
         } else if let points = story?.points {
-            NotchNewsResting.points(String(points)).foregroundStyle(.white)
+            Text(verbatim: String(points)).font(.system(size: 9, weight: .medium)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.9).foregroundStyle(.white)
         }
     }
 }
@@ -140,7 +144,7 @@ struct NotchNewsRestingCapsule: View {
     var body: some View {
         NotchNewsRestingStory { story in
             HStack(spacing: NotchNewsResting.markGap) {
-                NotchNewsResting.mark
+                NotchNewsResting.mark()
                 if let story { NotchNewsResting.headline(story.title) }
             }
             .accessibilityElement(children: .ignore)
