@@ -166,9 +166,11 @@ final class NotchNewsService: ObservableObject {
         loading = false
         items = NotchNewsSupport.merge(results.compactMap { $0 })
         failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
-        // Only a reading Hacker News answered replaces what the island rests with.
-        guard zip(sources, results).contains(where: { $0.0.isHackerNews && $0.1 != nil }) else { return }
-        let stories = NotchNewsSupport.restingStories(items)
+        // Only a reading Hacker News answered replaces what the island rests
+        // with. Its own stories, in the page's order: busy feeds can fill the
+        // page's thirty rows, and the island must not lose its headline to them.
+        guard let read = zip(sources, results).first(where: { $0.0.isHackerNews })?.1 else { return }
+        let stories = NotchNewsSupport.restingStories(NotchNewsSupport.merge([read]))
         if stories != restingStories { restingStories = stories }
     }
 

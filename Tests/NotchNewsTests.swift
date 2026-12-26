@@ -584,6 +584,17 @@ extension NotchNewsTests {
         h.answers[hn] = stories(2...5)
         read()
         suite.expect(shown() == ["S2", "S3", "S4", "S5"], "the next reading that answers replaces them")
+        // Thirty dated feed posts fill the page ahead of the undated stories.
+        let stamp = ISO8601DateFormatter().string(from: h.now)
+        h.answers[a] = .data(Data(("<rss><channel><title>A</title>" + (1...30).map {
+            "<item><title>P\($0)</title><link>https://a.example/\($0)</link><pubDate>\(stamp)</pubDate></item>"
+        }.joined() + "</channel></rss>").utf8))
+        read()
+        suite.expect(h.service.items.count == NotchNewsSupport.maxItems && h.service.items.allSatisfy { $0.discussion == nil }
+                        && shown() == ["S2", "S3", "S4", "S5"],
+                     "feeds that fill the page do not take the headline from the resting island")
+        h.answers[a] = posts(1...2)
+        read()
 
         defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
         h.service.syncWithPreferences()
