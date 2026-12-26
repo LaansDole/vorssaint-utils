@@ -17,6 +17,37 @@ enum NotchNewsTests {
         unseenContracts(suite)
         restingContracts(suite)
         tileContracts(suite)
+        sourceNameContracts(suite)
+    }
+
+    /// A row names its source only when there is more than one to tell apart.
+    static func sourceNameContracts(_ suite: TestSuite) {
+        let defaults = UserDefaults.standard
+        let saved = [DefaultsKey.notchEnabled, DefaultsKey.notchNewsHackerNews, DefaultsKey.notchNewsFeeds,
+                     DefaultsKey.notchHiddenModules, AppFeature.notchNews.availabilityKey, AppFeature.notch.availabilityKey]
+            .map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+        defaults.set(true, forKey: AppFeature.notch.availabilityKey)
+        defaults.set(true, forKey: AppFeature.notchNews.availabilityKey)
+        defaults.set(true, forKey: DefaultsKey.notchEnabled)
+        defaults.set("", forKey: DefaultsKey.notchHiddenModules)
+        let h = Harness()
+        func names(hackerNews: Bool, feeds: String) -> Bool {
+            defaults.set(hackerNews, forKey: DefaultsKey.notchNewsHackerNews)
+            defaults.set(feeds, forKey: DefaultsKey.notchNewsFeeds)
+            h.service.syncWithPreferences()
+            return h.service.showsSourceNames
+        }
+        suite.expect(!h.service.showsSourceNames && !names(hackerNews: true, feeds: ""),
+                     "with Hacker News alone no row repeats its name")
+        suite.expect(names(hackerNews: true, feeds: "https://a.example/feed"), "with a feed beside it every row says where it is from")
+        suite.expect(!names(hackerNews: false, feeds: "https://a.example/feed")
+                        && names(hackerNews: false, feeds: "https://a.example/feed\nhttps://c.example/rss"),
+                     "one feed alone is not named either, two are")
+        suite.expect(!names(hackerNews: false, feeds: ""), "and no source names nothing")
+        _ = names(hackerNews: true, feeds: "https://a.example/feed")
+        h.service.stop()
+        suite.expect(!h.service.showsSourceNames, "turned off, nothing is named")
     }
 
     /// The At rest tiles in Settings: one row while each keeps 116 points,

@@ -89,15 +89,23 @@ struct NotchNewsView: View {
                 NotchEmptyView(symbol: NotchModule.news.symbol, message: failures ?? text.noHeadlines)
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         if let failures {
                             Text(failures).font(.caption).foregroundStyle(.orange).lineLimit(2)
-                                .padding(.horizontal, 8).padding(.bottom, 4)
+                                .padding(.horizontal, Self.rowInset).padding(.bottom, 6)
                         }
-                        ForEach(news.items) { row($0) }
+                        ForEach(news.items) { item in
+                            // A hairline between stories, none above the first.
+                            if item.id != news.items.first?.id {
+                                Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+                                    .padding(.horizontal, Self.rowInset)
+                            }
+                            row(item)
+                        }
                     }
                 }
                 .scrollIndicators(.automatic)
+                .notchScrollEdgeFade()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -116,38 +124,66 @@ struct NotchNewsView: View {
         news.failedHosts.isEmpty ? nil : text.loadFailed(news.failedHosts.joined(separator: ", "))
     }
 
+    /// What a row keeps clear on each side, the hairlines with it.
+    private static let rowInset: CGFloat = 8
+    private static let rowPadding: CGFloat = 7
+
     private func row(_ item: NotchNewsItem) -> some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: 4) {
             Button {
                 news.open(item.link)
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(item.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text(detail(item)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    let detail = detail(item)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8).padding(.vertical, 5)
+                .padding(.horizontal, Self.rowInset).padding(.vertical, Self.rowPadding)
                 .contentShape(Rectangle())
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 8, lifts: false))
             .help(item.link.absoluteString)
-            if let discussion = item.discussion {
-                NotchIconButton(symbol: "bubble.left", title: text.discussion) { news.open(discussion) }
-                    .padding(.top, 3)
-            }
+            if let discussion = item.discussion { discussionButton(item, discussion) }
         }
     }
 
-    /// Source, age and, from Hacker News, points and comments.
+    /// The story's discussion: the bubble with how many comments it has,
+    /// level with the title's first line.
+    private func discussionButton(_ item: NotchNewsItem, _ discussion: URL) -> some View {
+        Button {
+            news.open(discussion)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "bubble.left").font(.system(size: 11, weight: .medium))
+                if let comments = item.comments {
+                    Text(verbatim: String(comments)).font(.system(size: 10, weight: .medium)).monospacedDigit().lineLimit(1)
+                }
+            }
+            .foregroundStyle(.white.opacity(0.55))
+            .padding(.horizontal, 7)
+            // The bubbles line up down the list whatever each count's width.
+            .frame(minWidth: 48, minHeight: 28, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 9))
+        .help(text.discussion)
+        .accessibilityLabel(text.discussion)
+        .accessibilityValue(item.comments.map(text.comments) ?? "")
+    }
+
+    /// Age and, from Hacker News, points, after the source when there are
+    /// several to tell apart. The comments are on the discussion's button.
     private func detail(_ item: NotchNewsItem) -> String {
-        var parts = [item.source]
+        var parts = news.showsSourceNames ? [item.source] : []
         if let date = item.date {
             parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)
                 .locale(l10n.language.formattingLocale())))
         }
         if let points = item.points { parts.append(text.points(points)) }
-        if let comments = item.comments { parts.append(text.comments(comments)) }
         return parts.joined(separator: " · ")
     }
 }

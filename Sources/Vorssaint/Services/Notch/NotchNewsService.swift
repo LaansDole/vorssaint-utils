@@ -26,6 +26,9 @@ final class NotchNewsService: ObservableObject {
     @Published private(set) var lastRefresh: Date?
     /// Whether any source is chosen; without one the page offers Settings.
     @Published private(set) var hasSources = false
+    /// With more than one source a row says which it is from; alone, the
+    /// name on every row tells nothing.
+    @Published private(set) var showsSourceNames = false
     /// Hacker News stories that arrived since the page was last looked at,
     /// for the resting island.
     @Published private(set) var unseenStoryCount = 0
@@ -68,6 +71,7 @@ final class NotchNewsService: ObservableObject {
         sources = wanted
         sourcesSignature = signature
         hasSources = !wanted.isEmpty
+        showsSourceNames = wanted.count > 1
         if let seeded = seededSource, !wanted.contains(seeded) { seededSource = nil }
         if !running {
             running = true
@@ -107,6 +111,7 @@ final class NotchNewsService: ObservableObject {
         sources = []
         sourcesSignature = ""
         hasSources = false
+        showsSourceNames = false
         items = []
         failedHosts = []
         loading = false
