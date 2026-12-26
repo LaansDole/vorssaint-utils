@@ -45,18 +45,23 @@ final class NotchNewsService: ObservableObject {
 
     private let fetch: Fetcher
     private let now: () -> Date
+    private let settling: TimeInterval
     private var timer: Timer?
     private var generation = 0
     private var results: [[NotchNewsItem]?] = []
     private var pending = 0
     /// Ends each request of the reading under way.
     private var cancels: [() -> Void] = []
+    /// The reading waiting for the sources to stop changing.
+    private var settleWork: DispatchWorkItem?
     private var sources: [NotchNewsSource] = []
     private var sourcesSignature = ""
 
-    init(fetch: @escaping Fetcher = NotchNewsService.download, now: @escaping () -> Date = Date.init) {
+    init(fetch: @escaping Fetcher = NotchNewsService.download, now: @escaping () -> Date = Date.init,
+         settling: TimeInterval = NotchNewsSupport.settleInterval) {
         self.fetch = fetch
         self.now = now
+        self.settling = settling
     }
 
     func syncWithPreferences() {
@@ -80,8 +85,8 @@ final class NotchNewsService: ObservableObject {
             startTimer()
             refreshIfDue(interval: NotchNewsSupport.appearInterval)
         } else if changed {
-            // A source added or removed shows at once, not a quarter hour on.
-            refresh()
+            // A source added or removed shows soon, not a quarter hour on.
+            refreshOnceSettled()
         }
     }
 
@@ -132,9 +137,21 @@ final class NotchNewsService: ObservableObject {
         self.timer = timer
     }
 
-    /// Ends the reading under way: its requests stop, and an answer already
-    /// on its way no longer counts.
+    /// Reads the sources once they stop changing: an address half typed is
+    /// somebody else's, and every key would read all the others again.
+    private func refreshOnceSettled() {
+        guard !sources.isEmpty else { refresh(); return }
+        dropReading()
+        loading = true
+        let work = DispatchWorkItem { [weak self] in self?.refresh() }
+        settleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + settling, execute: work)
+    }
+
+    /// Ends the reading under way, or about to start: its requests stop, and
+    /// an answer already on its way no longer counts.
     private func dropReading() {
+        settleWork?.cancel(); settleWork = nil
         generation += 1
         cancels.forEach { $0() }
         cancels = []

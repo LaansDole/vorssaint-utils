@@ -396,10 +396,12 @@ extension NotchNewsTests {
             self.requests.append(url)
             self.waiting.append((url, completion))
             return { self.cancelled.append(url) }
-        }, now: { [unowned self] in self.now })
+        }, now: { [unowned self] in self.now }, settling: 0)
 
-        /// Answers every request made so far and lets the main queue deliver.
+        /// Answers every request made so far, a change of sources that has
+        /// just settled included, and lets the main queue deliver.
         func answer() {
+            settle()
             let pending = waiting
             waiting = []
             for (url, completion) in pending { completion(answers[url] ?? .failed) }
@@ -497,9 +499,22 @@ extension NotchNewsTests {
         h.answer()
 
         h.requests = []
+        for typed in ["https://n", "https://news.co", "https://news.com/feed"] {
+            defaults.set("https://a.example/feed\n" + typed, forKey: DefaultsKey.notchNewsFeeds)
+            h.service.syncWithPreferences()
+        }
+        suite.expect(h.requests.isEmpty && h.service.loading,
+                     "an address still being typed is not asked for, nor is the one its first letters spell")
+        h.settle()
+        suite.expect(h.requests == [hn, a, URL(string: "https://news.com/feed")!],
+                     "once the typing stops, the sources are read a single time")
+        h.answer()
+
+        h.requests = []
         defaults.set("https://a.example/feed", forKey: DefaultsKey.notchNewsFeeds)
         h.service.syncWithPreferences()
-        suite.expect(h.requests == [hn, a], "a changed feed list is read at once, without the feed removed")
+        h.settle()
+        suite.expect(h.requests == [hn, a], "a changed feed list is read soon after, without the feed removed")
         h.answer()
         suite.expect(h.service.items.map(\.title) == ["From A"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
                      "the removed feed's headlines go with it")

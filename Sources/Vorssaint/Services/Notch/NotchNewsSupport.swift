@@ -71,6 +71,9 @@ enum NotchNewsSupport {
     static let appearInterval: TimeInterval = 60
     /// The refresh button does nothing sooner than this after a reading.
     static let manualInterval: TimeInterval = 10
+    /// How long the sources must stay as they are before they are read again:
+    /// an address typed or a stepper held changes them many times over.
+    static let settleInterval: TimeInterval = 2
 
     // MARK: Sources
 
