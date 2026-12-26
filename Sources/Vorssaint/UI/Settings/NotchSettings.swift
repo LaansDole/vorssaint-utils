@@ -938,7 +938,7 @@ struct NotchSettings: View {
     }
 
     /// With the page there and Hacker News switched off, that switch is what
-    /// brings the resting count back; it lives with the page's own settings.
+    /// brings the resting headline back; it lives with the page's own settings.
     private var newsRestingNeedsHackerNews: Bool {
         AppFeature.notchNews.isAvailable && NotchSupport.modules().contains(.news)
             && !UserDefaults.standard.bool(forKey: DefaultsKey.notchNewsHackerNews)
