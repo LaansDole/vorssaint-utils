@@ -10,10 +10,11 @@ enum NotchNewsFetchResult {
     case failed
 }
 
-/// Reads headlines while the News page is among the island's: once when
-/// the page opens, every fifteen minutes meanwhile, and on request. Each
-/// source is read on its own, so one feed down leaves the others showing.
-/// Everything read stays in memory and goes when the feature is turned off.
+/// Reads headlines while the News page is among the island's: at once, every
+/// fifteen minutes from then on, and sooner when the page opens, a source
+/// changes, the island is back, or on request. Each source is read on its
+/// own, so one feed down leaves the others showing. Everything read stays in
+/// memory and goes when the feature is turned off.
 final class NotchNewsService: ObservableObject {
     static let shared = NotchNewsService()
 
@@ -228,13 +229,13 @@ final class NotchNewsService: ObservableObject {
     }
 }
 
-private final class NotchNewsDownload: NSObject, URLSessionDataDelegate {
+final class NotchNewsDownload: NSObject, URLSessionDataDelegate {
     private var data = Data()
     private var accepted = false
     private let completion: (NotchNewsFetchResult) -> Void
     private init(completion: @escaping (NotchNewsFetchResult) -> Void) { self.completion = completion }
 
-    static func load(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) -> URLSessionTask {
+    static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = NotchNewsSupport.requestTimeout
         configuration.timeoutIntervalForResource = NotchNewsSupport.requestTimeout * 2
@@ -245,7 +246,13 @@ private final class NotchNewsDownload: NSObject, URLSessionDataDelegate {
         configuration.httpAdditionalHeaders = [
             "User-Agent": "\(AppInfo.name)/\(AppInfo.version) (\(AppInfo.repositoryURL.absoluteString))",
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, application/json;q=0.9, */*;q=0.5",
+            // Left out, the system sends the Mac's own list of languages.
+            "Accept-Language": "*",
         ]
+        return configuration
+    }
+
+    static func load(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) -> URLSessionTask {
         let delegate = NotchNewsDownload(completion: completion)
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         let task = session.dataTask(with: url)

@@ -157,6 +157,8 @@ enum NotchNewsTests {
                         && !NotchNewsSupport.allowsRequest(to: URL(string: "file:///tmp/a"))
                         && !NotchNewsSupport.allowsRequest(to: nil),
                      "a request or a redirect goes ahead only over https")
+        suite.expect(NotchNewsDownload.configuration.httpAdditionalHeaders?["Accept-Language"] as? String == "*",
+                     "a request does not tell a feed's server which languages the Mac is set to")
     }
 
     private static func rssContracts(_ suite: TestSuite) {
