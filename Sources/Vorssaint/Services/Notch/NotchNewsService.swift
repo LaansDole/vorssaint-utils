@@ -31,8 +31,8 @@ final class NotchNewsService: ObservableObject {
     /// With more than one source a row says which it is from; alone, the
     /// name on every row tells nothing.
     @Published private(set) var showsSourceNames = false
-    /// The Hacker News stories last read, for the resting island: a reading
-    /// that fails keeps them. In memory only.
+    /// The best Hacker News stories last read, for the resting island: a
+    /// reading that fails keeps them. In memory only.
     @Published private(set) var restingStories: [NotchNewsItem] = []
 
     private(set) var running = false
@@ -207,10 +207,10 @@ final class NotchNewsService: ObservableObject {
         var named = Set<String>()
         failedHosts = zip(sources, results).compactMap { $0.1 == nil && named.insert($0.0.host).inserted ? $0.0.host : nil }
         // Only a reading Hacker News answered replaces what the island rests
-        // with. Its own stories, in the page's order: busy feeds can fill the
-        // page's thirty rows, and the island must not lose its headline to them.
+        // with. Its own stories: busy feeds can fill the page's thirty rows,
+        // and the island must not lose its headline to them.
         guard let read = zip(sources, results).first(where: { $0.0.isHackerNews })?.1 else { return }
-        let stories = NotchNewsSupport.restingStories(NotchNewsSupport.merge([read]))
+        let stories = NotchNewsSupport.restingStories(NotchNewsSupport.merge([read]), at: now())
         if stories != restingStories { restingStories = stories }
     }
 

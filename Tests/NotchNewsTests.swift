@@ -584,9 +584,28 @@ extension NotchNewsTests {
                           date: nil, discussion: NotchNewsSupport.hackerNewsDiscussion(id: String(id)))
         }
         let post = NotchNewsItem(title: "Post", link: URL(string: "https://blog.example/post")!, source: "Blog", date: nil)
-        suite.expect(NotchNewsSupport.restingStories([post, story(2), post, story(1)]) == [story(2), story(1)]
-                        && NotchNewsSupport.restingStories([post]).isEmpty,
-                     "the island rests with Hacker News stories only, in the page's order")
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        suite.expect(NotchNewsSupport.restingStories([post, story(2), post, story(1)], at: now) == [story(2), story(1)]
+                        && NotchNewsSupport.restingStories([post], at: now).isEmpty && NotchNewsSupport.restingStories([], at: now).isEmpty,
+                     "the island rests with Hacker News stories only, those without a rank in the page's order")
+        func ranked(_ id: Int, _ points: Int?, hours: Double?) -> NotchNewsItem {
+            NotchNewsItem(title: "R\(id)", link: URL(string: "https://s.example/\(id)")!, source: NotchNewsSupport.hackerNewsName,
+                          date: hours.map { now.addingTimeInterval(-$0 * 3600) }, points: points,
+                          discussion: NotchNewsSupport.hackerNewsDiscussion(id: String(id)))
+        }
+        func top(_ items: [NotchNewsItem]) -> [String] { NotchNewsSupport.restingStories(items, at: now).map(\.title) }
+        // 5.5 against 4.8: another exponent on either side would swap them.
+        suite.expect(top([ranked(1, 400, hours: 4), ranked(2, 100, hours: 1)]) == ["R2", "R1"]
+                        && top([ranked(1, 300, hours: 10), ranked(2, 100, hours: 1), ranked(3, 1000, hours: 3)]) == ["R3", "R2", "R1"],
+                     "votes rank a story against its age, as Hacker News' front page does")
+        suite.expect(top([ranked(1, 100, hours: 1), ranked(2, 50, hours: -5)]) == ["R2", "R1"],
+                     "a story dated ahead of the clock counts as new")
+        suite.expect(top([ranked(1, nil, hours: 1), ranked(2, 900, hours: nil), ranked(3, 1, hours: 1), ranked(4, 0, hours: 2),
+                          ranked(5, .min, hours: 1)]) == ["R3", "R4", "R5", "R1", "R2"],
+                     "a story without points or a date follows every ranked one, and equal ranks keep the page's order")
+        suite.expect(top((1...9).map { ranked($0, $0 * 100, hours: 2) }) == ["R9", "R8", "R7", "R6", "R5"]
+                        && top((1...3).map { ranked($0, $0 * 100, hours: 2) }) == ["R3", "R2", "R1"],
+                     "the five best are kept, or as many as there are")
 
         suite.expect([0, 25, 27.9].allSatisfy { NotchNewsSupport.restingHeadlineLines(stripHeight: $0) == 1 }
                         && [28, 33, 38].allSatisfy { NotchNewsSupport.restingHeadlineLines(stripHeight: $0) == 2 },
@@ -672,7 +691,7 @@ extension NotchNewsTests {
         h.answers[a] = posts(1...2)
         read()
         suite.expect(shown() == ["S1", "S2", "S3"] && h.service.items.count == 5,
-                     "the stories read are the ones shown, in the page's order, without the feed's")
+                     "the stories read are the ones shown, without the feed's")
         h.service.pageVisible = true
         h.service.pageVisible = false
         suite.expect(shown() == ["S1", "S2", "S3"], "looking at the page changes nothing at rest")
@@ -708,6 +727,16 @@ extension NotchNewsTests {
         suite.expect(shown().isEmpty, "and back on, none until it is read again")
         h.answer()
         suite.expect(shown() == ["S2", "S3", "S4", "S5"], "then they are back")
+        // Newest first on the page; at rest the best five of the same reading.
+        let start = Int(h.now.timeIntervalSince1970)
+        h.answers[hn] = .data(Data(("{\"hits\":[" + (1...7).map {
+            "{\"objectID\":\"\($0)\",\"title\":\"S\($0)\",\"url\":\"https://s.example/\($0)\",\"points\":\($0 * 200),\"created_at_i\":\(start - $0 * 600)}"
+        }.joined(separator: ",") + "]}").utf8))
+        h.answers[a] = .failed
+        read()
+        suite.expect(shown() == ["S7", "S6", "S5", "S4", "S3"]
+                        && h.service.items.filter { $0.discussion != nil }.map(\.title) == (1...7).map { "S\($0)" },
+                     "a reading rests the island with its five best stories, and the page keeps the newest first")
         h.service.stop()
         suite.expect(shown().isEmpty && h.service.items.isEmpty, "turned off, no story is kept")
     }

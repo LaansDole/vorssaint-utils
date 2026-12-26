@@ -291,9 +291,21 @@ enum NotchNewsSupport {
         return available >= restingHeadlineWing ? available : available >= restingCompactWing ? restingCompactWing : 0
     }
 
-    /// What the island rests with: Hacker News stories, in the page's order.
-    static func restingStories(_ items: [NotchNewsItem]) -> [NotchNewsItem] {
-        items.filter { $0.discussion != nil }
+    /// How many stories the resting island goes through.
+    static let restingCount = 5
+
+    /// What the island rests with at `now`: the best Hacker News stories by
+    /// the front page's own measure, votes against age, best first. Those
+    /// without points or a date follow, and equals keep the page's order.
+    static func restingStories(_ items: [NotchNewsItem], at now: Date) -> [NotchNewsItem] {
+        func rank(_ item: NotchNewsItem) -> Double {
+            guard let points = item.points, let date = item.date else { return -1 }
+            let hours = max(0, now.timeIntervalSince(date)) / 3600
+            return pow(Double(max(1, points) - 1), 0.8) / pow(hours + 2, 1.8)
+        }
+        let ranked = items.filter { $0.discussion != nil }.enumerated().map { (place: $0.offset, rank: rank($0.element), item: $0.element) }
+        return ranked.sorted { $0.rank == $1.rank ? $0.place < $1.place : $0.rank > $1.rank }
+            .prefix(restingCount).map(\.item)
     }
 
     /// Which of `count` stories shows at `date`: one a minute by the clock,
