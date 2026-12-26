@@ -203,7 +203,9 @@ final class NotchNewsService: ObservableObject {
         for (source, result) in zip(sources, results) where result != nil { read[source] = result }
         read = read.filter { sources.contains($0.key) }
         items = NotchNewsSupport.merge(sources.compactMap { read[$0] })
-        failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
+        // Two feeds of one site are one name on the page.
+        var named = Set<String>()
+        failedHosts = zip(sources, results).compactMap { $0.1 == nil && named.insert($0.0.host).inserted ? $0.0.host : nil }
         // Only a reading Hacker News answered replaces what the island rests
         // with. Its own stories, in the page's order: busy feeds can fill the
         // page's thirty rows, and the island must not lose its headline to them.

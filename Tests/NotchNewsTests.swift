@@ -541,6 +541,12 @@ extension NotchNewsTests {
         suite.expect(h.service.items.map(\.title) == ["From A", "Story"]
                         && h.service.failedHosts == [NotchNewsSupport.hackerNewsName, "a.example"],
                      "with no network at all the page keeps its headlines and names what it could not read")
+        defaults.set("https://a.example/feed\nhttps://a.example/other", forKey: DefaultsKey.notchNewsFeeds)
+        h.service.syncWithPreferences()
+        h.settle()
+        h.answer()
+        suite.expect(h.service.failedHosts == [NotchNewsSupport.hackerNewsName, "a.example"],
+                     "two feeds of one site that did not answer name it once")
         h.answers = whole
 
         defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
