@@ -388,11 +388,14 @@ extension NotchNewsTests {
     private final class Harness {
         var now = Date(timeIntervalSince1970: 1_798_000_000)
         var requests: [URL] = []
+        /// Requests ended before they were answered.
+        var cancelled: [URL] = []
         var answers: [URL: NotchNewsFetchResult] = [:]
         private var waiting: [(URL, (NotchNewsFetchResult) -> Void)] = []
         lazy var service = NotchNewsService(fetch: { [unowned self] url, completion in
             self.requests.append(url)
             self.waiting.append((url, completion))
+            return { self.cancelled.append(url) }
         }, now: { [unowned self] in self.now })
 
         /// Answers every request made so far and lets the main queue deliver.
@@ -475,9 +478,12 @@ extension NotchNewsTests {
         h.service.refreshNow()
         suite.expect(h.requests.count == 3, "a reading under way is not doubled")
 
+        suite.expect(h.cancelled.isEmpty, "a reading left alone is never cut short")
         h.service.pause()
         suite.expect(h.service.paused && !h.service.loading && h.service.items.count == 2,
                      "pausing with the island keeps what was read and forgets the reading under way")
+        suite.expect(h.cancelled == [hn, a, c], "and its requests end there, with none left on the network behind a locked Mac")
+        h.cancelled = []
         h.answer()
         suite.expect(h.service.items.map(\.title) == ["From A", "From C"],
                      "an answer that arrives while paused is dropped")
@@ -509,9 +515,13 @@ extension NotchNewsTests {
         h.service.syncWithPreferences()
         h.answers[hn] = .data(Data("{\"hits\":[]}".utf8))
         h.answer()
+        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
+        h.service.refreshNow()
+        suite.expect(h.service.loading && h.cancelled.isEmpty, "an answered reading has nothing left to end")
         defaults.set(false, forKey: AppFeature.notchNews.availabilityKey)
         h.requests = []
         h.service.syncWithPreferences()
+        suite.expect(h.cancelled == [hn], "turning the feature off ends the requests under way")
         h.service.pageVisible = true
         h.service.refreshNow()
         suite.expect(!h.service.running && h.requests.isEmpty && h.service.items.isEmpty && h.service.lastRefresh == nil

@@ -17,7 +17,8 @@ enum NotchNewsFetchResult {
 final class NotchNewsService: ObservableObject {
     static let shared = NotchNewsService()
 
-    typealias Fetcher = (URL, @escaping (NotchNewsFetchResult) -> Void) -> Void
+    /// Asks for one address and hands back what ends the request early.
+    typealias Fetcher = (URL, @escaping (NotchNewsFetchResult) -> Void) -> () -> Void
 
     @Published private(set) var items: [NotchNewsItem] = []
     /// Sources whose last reading failed, as their hosts for the page.
@@ -48,6 +49,8 @@ final class NotchNewsService: ObservableObject {
     private var generation = 0
     private var results: [[NotchNewsItem]?] = []
     private var pending = 0
+    /// Ends each request of the reading under way.
+    private var cancels: [() -> Void] = []
     private var sources: [NotchNewsSource] = []
     private var sourcesSignature = ""
 
@@ -89,17 +92,14 @@ final class NotchNewsService: ObservableObject {
         guard running, !paused else { return }
         paused = true
         timer?.invalidate(); timer = nil
-        generation += 1
-        loading = false
-        pending = 0
+        dropReading()
     }
 
     /// Off, or the island itself off: no requests, no timer and no headlines kept.
     func stop() {
         pageVisible = false
         timer?.invalidate(); timer = nil
-        generation += 1
-        pending = 0
+        dropReading()
         running = false
         paused = false
         sources = []
@@ -108,7 +108,6 @@ final class NotchNewsService: ObservableObject {
         showsSourceNames = false
         items = []
         failedHosts = []
-        loading = false
         lastRefresh = nil
         restingStories = []
     }
@@ -133,22 +132,31 @@ final class NotchNewsService: ObservableObject {
         self.timer = timer
     }
 
+    /// Ends the reading under way: its requests stop, and an answer already
+    /// on its way no longer counts.
+    private func dropReading() {
+        generation += 1
+        cancels.forEach { $0() }
+        cancels = []
+        pending = 0
+        loading = false
+    }
+
     private func refresh() {
         guard running, !paused else { return }
-        generation += 1
+        dropReading()
         let generation = generation
         let sources = sources
         lastRefresh = now()
         guard !sources.isEmpty else {
             items = []
             failedHosts = []
-            loading = false
             return
         }
         loading = true
         results = Array(repeating: nil, count: sources.count)
         pending = sources.count
-        for (index, source) in sources.enumerated() {
+        cancels = sources.enumerated().map { index, source in
             fetch(source.url) { [weak self] result in
                 DispatchQueue.main.async {
                     guard let self, self.generation == generation else { return }
@@ -164,6 +172,7 @@ final class NotchNewsService: ObservableObject {
 
     private func finish(sources: [NotchNewsSource]) {
         loading = false
+        cancels = []
         items = NotchNewsSupport.merge(results.compactMap { $0 })
         failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
         // Only a reading Hacker News answered replaces what the island rests
@@ -184,9 +193,10 @@ final class NotchNewsService: ObservableObject {
 
     /// One ephemeral request over https: no cookies, cache or credentials,
     /// fifteen seconds, two megabytes, and no redirect off https.
-    static func download(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) {
-        guard NotchNewsSupport.allowsRequest(to: url) else { completion(.failed); return }
-        _ = NotchNewsDownload.load(url, completion: completion)
+    static func download(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) -> () -> Void {
+        guard NotchNewsSupport.allowsRequest(to: url) else { completion(.failed); return {} }
+        let task = NotchNewsDownload.load(url, completion: completion)
+        return { task.cancel() }
     }
 }
 
@@ -196,7 +206,7 @@ private final class NotchNewsDownload: NSObject, URLSessionDataDelegate {
     private let completion: (NotchNewsFetchResult) -> Void
     private init(completion: @escaping (NotchNewsFetchResult) -> Void) { self.completion = completion }
 
-    static func load(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) -> URLSession {
+    static func load(_ url: URL, completion: @escaping (NotchNewsFetchResult) -> Void) -> URLSessionTask {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = NotchNewsSupport.requestTimeout
         configuration.timeoutIntervalForResource = NotchNewsSupport.requestTimeout * 2
@@ -210,9 +220,10 @@ private final class NotchNewsDownload: NSObject, URLSessionDataDelegate {
         ]
         let delegate = NotchNewsDownload(completion: completion)
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-        session.dataTask(with: url).resume()
+        let task = session.dataTask(with: url)
+        task.resume()
         session.finishTasksAndInvalidate()
-        return session
+        return task
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
