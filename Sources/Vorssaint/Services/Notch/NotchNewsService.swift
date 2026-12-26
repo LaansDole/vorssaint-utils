@@ -182,11 +182,13 @@ final class NotchNewsService: ObservableObject {
         pending = sources.count
         cancels = sources.enumerated().map { index, source in
             fetch(source.url) { [weak self] result in
+                // Parsed where the answer arrives, off the main thread: a
+                // feed can be two megabytes.
+                let items: [NotchNewsItem]?
+                if case .data(let data) = result { items = NotchNewsSupport.items(from: data, source: source) } else { items = nil }
                 DispatchQueue.main.async {
                     guard let self, self.generation == generation else { return }
-                    if case .data(let data) = result, let read = NotchNewsSupport.items(from: data, source: source) {
-                        self.results[index] = read
-                    }
+                    self.results[index] = items
                     self.pending -= 1
                     if self.pending == 0 { self.finish(sources: sources) }
                 }
