@@ -620,26 +620,38 @@ extension NotchNewsTests {
         suite.expect((0..<600).allSatisfy { index(1_798_000_020 + Double($0) / 10, 7) == index(1_798_000_020, 7) },
                      "within a minute every display and both wings read the same story")
 
-        let rooms: [(CGFloat?, CGFloat)] = [(nil, 0), (0, 0), (43, 0), (44, 44), (72, 44), (95, 44), (95.9, 44), (96, 96), (100, 100),
-                                           (120, 120), (400, 120)]
-        for (room, wing) in rooms {
+        let rooms: [(CGFloat?, CGFloat, CGFloat)] = [(nil, 0, 0), (-5, 0, 0), (0, 0, 0), (43, 0, 0), (44, 44, 44), (72, 44, 44),
+                                                     (95, 44, 44), (95.9, 44, 44), (96, 58, 96), (100, 58, 100), (120, 58, 120),
+                                                     (182, 58, 182), (400, 58, 182), (.infinity, 58, 182)]
+        for (room, leading, trailing) in rooms {
             let geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 33, cameraWidth: 185,
                                          menuBarHeight: 33, compactSideRoom: room)
-            let name = room.map { "\(Int($0))" } ?? "no"
-            suite.expect(NotchNewsSupport.restingWingWidth(room: room) == wing && geometry.restingWingWidth(with: .news) == wing
-                            && geometry.collapsed(with: .news).width == geometry.cameraWidth + wing * 2
-                            && geometry.restingSize(showsContent: true, with: .news) == geometry.collapsed(with: .news),
-                         "with \(name) points of room a headline's wings are \(Int(wing)) wide")
+            let name = room.map { "\($0)" } ?? "no"
+            let wings = NotchNoticeWings(leading: leading, trailing: trailing)
+            var shifted = geometry
+            shifted.surfaceShift = geometry.restingShift(with: .news)
+            let size = geometry.restingSize(showsContent: true, with: .news)
+            let frame = shifted.frame(for: size)
+            suite.expect(NotchNewsSupport.restingWings(room: room) == wings && geometry.restingWings(with: .news) == wings
+                            && size == geometry.collapsed(with: .news) && size.width == geometry.cameraWidth + leading + trailing
+                            && frame.minX + leading == geometry.screen.midX - geometry.cameraWidth / 2
+                            && frame.maxX - trailing == geometry.screen.midX + geometry.cameraWidth / 2,
+                         "with \(name) points of room a headline's wings are \(leading) and \(trailing) wide around the camera")
+            let pulse = NotchHoverEmphasis.size(from: size, geometry: geometry, reach: abs(shifted.surfaceShift))
+            suite.expect(trailing == 0 || shifted.frame(for: pulse).maxX - geometry.screen.midX - geometry.cameraWidth / 2 <= room ?? 0,
+                         "and its pulse under the pointer stays off the menus (\(name) points of room)")
             let narrow: CGFloat = (room ?? 0) >= 44 ? 44 : 0
             suite.expect(NotchIdleContent.allCases.filter { $0 != .news }.allSatisfy {
-                geometry.restingWingWidth(with: $0) == narrow && geometry.restingWingWidth == narrow
-                    && geometry.collapsed(with: $0) == geometry.collapsed
+                geometry.restingWings(with: $0) == NotchNoticeWings(leading: narrow, trailing: narrow)
+                    && geometry.restingShift(with: $0) == 0 && geometry.collapsed(with: $0) == geometry.collapsed
+                    && geometry.collapsed.width == geometry.cameraWidth + narrow * 2
                     && geometry.restingSize(showsContent: true, with: $0) == geometry.restingSize(showsContent: true)
                     && geometry.restingSize(showsContent: false, with: $0) == geometry.restingSize(showsContent: false)
             }, "and every other resting choice keeps its \(Int(narrow)) points (\(name) points of room)")
         }
-        suite.expect(NotchNewsSupport.restingWingWidth(room: .infinity) == 120 && NotchNewsSupport.restingWingWidth(room: -5) == 0,
-                     "room without a limit or below nothing is still a sane wing")
+        let capsule = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 0, cameraWidth: 0,
+                                    menuBarHeight: 24, compactSideRoom: 400, silhouette: .capsule)
+        suite.expect(capsule.restingShift(with: .news) == 0, "a capsule resting with a headline stays centred")
 
         suite.expect(NotchSupport.closedClickModule(activity: nil, restsWithNews: true, opensActivity: true) == .news
                         && NotchSupport.closedClickModule(activity: .timer, restsWithNews: true, opensActivity: true) == .timer

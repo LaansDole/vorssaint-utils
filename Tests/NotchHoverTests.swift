@@ -162,8 +162,14 @@ enum NotchHoverTests {
             }
             if expanded { return geometry.expanded }
             if peeking { return geometry.peek }
-            let resting = compactActivity == nil ? geometry.collapsed : compactActivityGeometry.compactActivitySize
+            let resting = compactActivity == nil ? geometry.collapsed(with: idleContent) : compactActivityGeometry.compactActivitySize
             return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
+        }
+        var idleContent = NotchIdleContent.none
+        var surfaceShift: CGFloat {
+            guard !geometry.floats, !fullscreenCompact, !expanded, !dragPlaceholder, captureControls == nil else { return 0 }
+            if let notice { return noticeExpanded ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
+            return peeking || compactActivity != nil ? 0 : geometry.restingShift(with: idleContent)
         }
         var openings = 0, closures = 0, feedbacks = 0
         var requestedModule: NotchModule?
@@ -194,9 +200,7 @@ enum NotchHoverTests {
         func provideHapticFeedback() { feedbacks += 1 }
         func updateBounds() {
             var presented = geometry
-            if let notice, !noticeExpanded, !geometry.floats, !fullscreenCompact, !expanded, !dragPlaceholder, captureControls == nil {
-                presented.surfaceShift = geometry.noticeShift(notice.wings(in: geometry))
-            }
+            presented.surfaceShift = surfaceShift
             windowHost?.rect = presented.frame(for: surfaceSize)
         }
     }
@@ -897,6 +901,20 @@ enum NotchHoverTests {
                 suite.expect(waiting.openings == 1 && waiting.openedByHover,
                              "with no room beside a simulated cutout, a hidden island set to show activity still opens under the pointer")
             }
+        }
+        // A headline at rest reaches further right than left, and the pointer opens it all along.
+        let reaches: [(CGFloat, Bool)] = [(-140, true), (-170, false), (260, true), (290, false)]
+        for (reach, opens) in reaches {
+            let headline = fixture(physical: true)
+            UserDefaults.standard.expands = true
+            headline.geometry = NotchGeometry(screen: headline.geometry.screen, safeAreaTop: 32, cameraWidth: 180, compactSideRoom: 400)
+            headline.idleContent = .news
+            headline.updateBounds()
+            NSEvent.mouseLocation = CGPoint(x: headline.geometry.screen.midX + reach, y: headline.geometry.screen.maxY - 4)
+            headline.hover(true)
+            DispatchQueue.main.advance(1)
+            suite.expect(headline.openings == (opens ? 1 : 0),
+                         "a pointer \(reach) points from the camera's centre \(opens ? "opens" : "misses") the resting headline")
         }
         // Opening or peeking on hover ends the closed island's follow at once,
         // so the next move cannot tell a page or preview the pointer left.

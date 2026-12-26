@@ -76,8 +76,14 @@ enum NotchScreenEdgeClickTests {
             if let notice {
                 return geometry.floats ? capsuleNoticeSize(notice) : geometry.noticeSize(wings: notice.wings(in: geometry))
             }
-            let size = peeking ? geometry.expanded : compactActivityIsVisible ? geometry.compactActivitySize : geometry.collapsed
+            let size = peeking ? geometry.expanded : compactActivityIsVisible ? geometry.compactActivitySize
+                : geometry.collapsed(with: idleContent)
             return hoverEmphasized ? NotchHoverEmphasis.size(from: size, geometry: geometry) : size
+        }
+        var idleContent = NotchIdleContent.none
+        var surfaceShift: CGFloat {
+            if let notice { return geometry.floats ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
+            return peeking || compactActivityIsVisible ? 0 : geometry.restingShift(with: idleContent)
         }
         var screenEdgeClickMonitors: [Any] = []
         var screenEdgePress: (area: CGRect, point: CGPoint, notice: NotchNotice?)?
@@ -211,6 +217,20 @@ enum NotchScreenEdgeClickTests {
         suite.expect(pulsed.maxX - 4 > resting.maxX && late.openings == 1,
                      "a click the hover pulse grows under still opens the island")
         late.removeScreenEdgeClickMonitors()
+        // Resting with a headline, the island takes these clicks along its own uneven sides.
+        let reaches: [(CGFloat, Bool)] = [(-147, true), (-149, false), (271, true), (273, false)]
+        for (reach, opens) in reaches {
+            let headline = Service()
+            headline.geometry = NotchGeometry(screen: headline.geometry.screen, safeAreaTop: 32, cameraWidth: 180, compactSideRoom: 400)
+            headline.idleContent = .news
+            headline.syncScreenEdgeClicks()
+            let point = CGPoint(x: headline.geometry.screen.midX + reach, y: headline.geometry.screen.maxY)
+            headline.handleScreenEdgeClick(.leftMouseDown, at: point, isNotchWindow: false)
+            headline.handleScreenEdgeClick(.leftMouseUp, at: point, isNotchWindow: false)
+            suite.expect(headline.openings == (opens ? 1 : 0),
+                         "a top-edge click \(reach) points from the camera's centre \(opens ? "opens" : "misses") the resting headline")
+            headline.removeScreenEdgeClickMonitors()
+        }
         let service = Service()
         service.geometry = NotchGeometry(screen: service.geometry.screen, safeAreaTop: 0, cameraWidth: 0, compactSideRoom: 0)
         service.compactActivityIsVisible = true

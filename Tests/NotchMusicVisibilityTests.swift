@@ -142,6 +142,51 @@ enum NotchMusicVisibilityTests {
         func mutatePresentation(transitionContent: NotchContentTransition, _ change: () -> Void) { change() }
     }
 
+    /// A headline at rest reaches further right than its points do left, and
+    /// only there: whatever takes its place keeps its own centre.
+    private static func headlineContracts(_ suite: TestSuite, defaults: UserDefaults) {
+        let playback = NotchMusicService.shared.playback
+        NotchMusicService.shared.playback = nil
+        defaults.set(NotchIdleContent.news.rawValue, forKey: DefaultsKey.notchIdleContent)
+        defer {
+            defaults.set(NotchIdleContent.none.rawValue, forKey: DefaultsKey.notchIdleContent)
+            defaults.removeObject(forKey: DefaultsKey.notchHideUntilHover)
+            NotchMusicService.shared.playback = playback
+        }
+        func fixture(room: CGFloat?) -> Service {
+            let service = Service()
+            service.geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1470, height: 956), safeAreaTop: 32,
+                                             cameraWidth: 180, menuBarHeight: 32, compactSideRoom: room)
+            return service
+        }
+        let service = fixture(room: 185)
+        suite.expect(service.restsWithNews && service.surfaceSize.width == 58 + 180 + 182 && service.surfaceShift == 62,
+                     "the island resting with a headline is as wide on each side as what it shows there")
+        service.hoverEmphasized = true
+        suite.expect(service.surfaceSize.width == 58 + 180 + 182 + 6 && service.surfaceShift == 62,
+                     "its pulse grows by the room left on the headline's side, around the same centre")
+        service.hoverEmphasized = false
+        let changes: [(String, (Service) -> Void)] = [
+            ("peeking", { $0.peeking = true }), ("open", { $0.expanded = true }), ("in full screen", { $0.hiddenInFullscreen = true }),
+            ("with a file over it", { $0.dragPlaceholder = true }), ("with a live activity", { $0.hasTimerActivity = true }),
+            ("hidden until hover", { _ in
+                defaults.set(true, forKey: DefaultsKey.notchOpenOnHover)
+                defaults.set(true, forKey: DefaultsKey.notchHideUntilHover)
+            }),
+        ]
+        for (name, change) in changes {
+            let changed = fixture(room: 185)
+            change(changed)
+            suite.expect(changed.surfaceShift == 0, "\(name), the island is centred on the camera")
+        }
+        defaults.set(false, forKey: DefaultsKey.notchHideUntilHover)
+        for (room, width) in [(nil, 180), (43, 180), (60, 268)] as [(CGFloat?, CGFloat)] {
+            let narrow = fixture(room: room)
+            suite.expect(narrow.surfaceShift == 0 && narrow.surfaceSize.width == width,
+                         "without room for a headline the island keeps even sides")
+        }
+    }
+
     static func run(_ suite: TestSuite) {
         let domain = "com.vorssaint.tests.notch-music-visibility"
         let defaults = UserDefaults(suiteName: domain)!
@@ -529,6 +574,8 @@ enum NotchMusicVisibilityTests {
         resting.geometry.compactSideRoom = 20
         suite.expect(resting.surfaceSize == resting.geometry.restingSize(showsContent: false),
                      "menus that leave no wings keep the companion out instead of under the camera")
+
+        headlineContracts(suite, defaults: defaults)
 
         // The Command Bar inside the island takes its own size and closes with it.
         let bar = Service()
