@@ -295,6 +295,13 @@ enum NotchNewsSupport {
         return (line[..<end].trimmingCharacters(in: .whitespaces), line[end...].trimmingCharacters(in: .whitespaces))
     }
 
+    /// The points the right wing shows when the headline left it nothing to
+    /// say, `rest` being what is left of it: an empty band beside the camera
+    /// otherwise. Nil while words are left, or when no points are known.
+    static func restingPoints(of story: NotchNewsItem?, rest: String) -> Int? {
+        rest.isEmpty ? story?.points : nil
+    }
+
     // MARK: Merging
 
     /// Every source's headlines as one list: newest first, undated last,

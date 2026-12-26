@@ -83,18 +83,26 @@ enum NotchNewsResting {
     static func headline(_ text: String) -> some View {
         Text(verbatim: text).font(Font(font as CTFont)).foregroundStyle(.white).lineLimit(1)
     }
+
+    /// A story's points, smaller than its words.
+    static func points(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 9, weight: .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.9)
+    }
 }
 
 /// One wing of the closed island resting with Hacker News. A headline reads
 /// across the camera: the mark and its first words on the left, the rest on
-/// the right, each against the camera so the gap is the camera alone. In a
-/// wing too narrow for words, the mark and the story's points. Before the
-/// first reading, the mark alone.
+/// the right, each against the camera so the gap is the camera alone. One
+/// that fits on the left leaves the right wing its points. In a wing too
+/// narrow for words, the mark and the points. Before the first reading, the
+/// mark alone.
 struct NotchNewsRestingWing: View {
     let leading: Bool
     let wing: CGFloat
     /// What the wing keeps clear at the island's end, past its shoulder.
     let edgeInset: CGFloat
+    @ObservedObject private var l10n = L10n.shared
 
     /// What the left wing has for words.
     private var leftRoom: CGFloat {
@@ -117,8 +125,7 @@ struct NotchNewsRestingWing: View {
             if leading {
                 NotchNewsResting.mark.padding(.leading, edgeInset).padding(.trailing, NotchNewsResting.cameraGap)
             } else if let points = story?.points {
-                Text(verbatim: String(points)).font(.system(size: 9, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9)
+                NotchNewsResting.points(String(points)).foregroundStyle(.white)
                     .padding(.trailing, edgeInset).padding(.leading, NotchNewsResting.cameraGap)
             }
         } else {
@@ -129,7 +136,12 @@ struct NotchNewsRestingWing: View {
                     Spacer(minLength: NotchNewsResting.markGap)
                     NotchNewsResting.headline(halves.left).minimumScaleFactor(0.9)
                 } else {
-                    NotchNewsResting.headline(halves.right).truncationMode(.tail)
+                    if let points = NotchNewsSupport.restingPoints(of: story, rest: halves.right) {
+                        NotchNewsResting.points(FeatureStrings.notchNews(l10n.language).points(points))
+                            .foregroundStyle(.white.opacity(0.7))
+                    } else {
+                        NotchNewsResting.headline(halves.right).truncationMode(.tail)
+                    }
                     Spacer(minLength: 0)
                 }
             }

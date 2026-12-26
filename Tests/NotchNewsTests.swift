@@ -488,6 +488,14 @@ extension NotchNewsTests {
                      "a headline without spaces breaks between characters")
         suite.expect(split("", 13) == ["", ""] && split("   ", 13) == ["", ""], "no headline is no text on either side")
         suite.expect(split("Freenet 1.0", 0) == ["", "Freenet 1.0"], "with no room on the left everything goes right")
+        var scored = story(1)
+        scored.points = 342
+        suite.expect(NotchNewsSupport.restingPoints(of: scored, rest: split("Freenet 1.0", 13)[1]) == 342,
+                     "a headline that fits on the left leaves the right wing its points")
+        suite.expect(NotchNewsSupport.restingPoints(of: scored, rest: "Developer (2022)") == nil
+                        && NotchNewsSupport.restingPoints(of: story(1), rest: "") == nil
+                        && NotchNewsSupport.restingPoints(of: nil, rest: "") == nil,
+                     "words left over come first, and without points or a story the right wing stays empty")
 
         func index(_ seconds: TimeInterval, _ count: Int) -> Int? {
             NotchNewsSupport.restingIndex(at: Date(timeIntervalSince1970: seconds), count: count)
