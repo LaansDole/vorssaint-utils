@@ -11,10 +11,11 @@ enum NotchNewsFetchResult {
 }
 
 /// Reads headlines while the News page is among the island's: at once, every
-/// fifteen minutes from then on, and sooner when the page opens, a source
-/// changes, the island is back, or on request. Each source is read on its
-/// own, so one feed down leaves the others showing. Everything read stays in
-/// memory and goes when the feature is turned off.
+/// thirty minutes from then on, and sooner when a source changes, on request
+/// after a failure, or when the page opens or the island is back and the last
+/// reading is five minutes old. Each source is read on its own, so one feed
+/// down leaves the others showing. Everything read stays in memory and goes
+/// when the feature is turned off.
 final class NotchNewsService: ObservableObject {
     static let shared = NotchNewsService()
 
@@ -88,7 +89,7 @@ final class NotchNewsService: ObservableObject {
             startTimer()
             if changed { refresh() } else { refreshIfDue(interval: NotchNewsSupport.appearInterval) }
         } else if changed {
-            // A source added or removed shows soon, not a quarter hour on.
+            // A source added or removed shows soon, not half an hour on.
             refreshOnceSettled()
         }
     }

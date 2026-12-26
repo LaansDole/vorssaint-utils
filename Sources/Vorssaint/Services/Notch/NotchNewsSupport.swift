@@ -66,9 +66,10 @@ enum NotchNewsSupport {
     static let bodyLimit = 2 * 1024 * 1024
     static let requestTimeout: TimeInterval = 15
     /// How often headlines are read again while the page is among the island's.
-    static let refreshInterval: TimeInterval = 15 * 60
-    /// Opening the page reads again only when the last reading is older.
-    static let appearInterval: TimeInterval = 60
+    static let refreshInterval: TimeInterval = 30 * 60
+    /// Opening the page, or the island coming back, reads again only when the
+    /// last reading is at least this old.
+    static let appearInterval: TimeInterval = 5 * 60
     /// How long the sources must stay as they are before they are read again:
     /// an address typed or a stepper held changes them many times over.
     static let settleInterval: TimeInterval = 2

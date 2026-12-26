@@ -335,6 +335,8 @@ enum NotchNewsTests {
                         && NotchNewsSupport.isDue(last: now.addingTimeInterval(-60), now: now, interval: 60)
                         && NotchNewsSupport.isDue(last: now.addingTimeInterval(30), now: now, interval: 60),
                      "a reading is due when none was made, when the last is old enough, or when the clock went back")
+        suite.expect(NotchNewsSupport.refreshInterval == 1800 && NotchNewsSupport.appearInterval == 300,
+                     "the sources are read every thirty minutes, and on opening the page only after five")
     }
 }
 
@@ -465,9 +467,13 @@ extension NotchNewsTests {
         h.service.pageVisible = true
         suite.expect(h.requests.isEmpty, "opening the page right after a reading does not read again")
         h.service.pageVisible = false
-        h.now = h.now.addingTimeInterval(NotchNewsSupport.appearInterval)
+        h.now = h.now.addingTimeInterval(4 * 60)
         h.service.pageVisible = true
-        suite.expect(h.requests == [hn, a, c], "opening the page a minute later reads again")
+        suite.expect(h.requests.isEmpty, "nor does opening it four minutes later")
+        h.service.pageVisible = false
+        h.now = h.now.addingTimeInterval(60)
+        h.service.pageVisible = true
+        suite.expect(h.requests == [hn, a, c], "opening the page five minutes after the reading reads again, once")
         h.answers[c] = .data(Data("<rss><channel><item><title>From C</title><link>https://c.example/1</link></item></channel></rss>".utf8))
         h.answers[hn] = .data(Data("<html>".utf8))
         h.answer()
@@ -500,10 +506,14 @@ extension NotchNewsTests {
         h.service.pause()
         h.service.syncWithPreferences()
         suite.expect(h.requests.isEmpty, "resuming soon after a finished reading does not read again")
-        h.now = h.now.addingTimeInterval(NotchNewsSupport.appearInterval)
+        h.now = h.now.addingTimeInterval(4 * 60)
         h.service.pause()
         h.service.syncWithPreferences()
-        suite.expect(h.requests.count == 3, "resuming after a while does")
+        suite.expect(h.requests.isEmpty, "nor does resuming four minutes after it")
+        h.now = h.now.addingTimeInterval(60)
+        h.service.pause()
+        h.service.syncWithPreferences()
+        suite.expect(h.requests == [hn, a, c], "resuming five minutes after it does, once")
         h.answer()
         h.requests = []
         h.service.pause()
