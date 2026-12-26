@@ -2100,7 +2100,7 @@ def main():
           + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
               "    private var hiddenUntilHover:", "    private var hiddenAtRestInFullscreen:",
               "    private var hoverOpeningEnabled:", "    private var closesAfterClick:",
-              "    private var watchesHiddenHover:", "    private var surfaceGeometry:", "    func hover(",
+              "    private var watchesHiddenHover:", "    func hover(",
               "    func fileDragChanged(", "    func shelfDragMoved(",
               "    private func syncHoverExitMonitoring(", "    private func removeHoverExitMonitors(",
               "    var showsCompactActivityPicker:",
@@ -2294,7 +2294,6 @@ def main():
           + declaration(notch, "    private func switchCompactSelection(").replace("private func", "func", 1)
           + declaration(notch, "    private func syncRestingMousePolicy()").replace("private func", "func", 1)
           + declaration(notch, "    private func hostedStatusItemOverlaps(").replace("private func", "func", 1)
-          + declaration(notch, "    private var surfaceGeometry:")
           + declaration(notch, "    private var restingMenuSpaceFrame:").replace("private var", "var", 1)
           + declaration(notch, "    func refreshPresentation(")
               .replace("NotchSupport.coversMenus()", "UserDefaults.standard.coversMenus")

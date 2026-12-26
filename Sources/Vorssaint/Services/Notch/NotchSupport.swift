@@ -2275,8 +2275,8 @@ struct NotchMenuBarMeasurements {
 
 /// Screen coordinates stay in points, including displays to the left or above
 /// the primary display. No model name or pixel density is assumed.
-/// The two sides of a closed notice, or of the island resting with a
-/// headline, beside the camera, each as wide as what it shows.
+/// The two sides of a closed notice beside the camera, each as wide as
+/// what it shows.
 struct NotchNoticeWings: Equatable {
     var leading: CGFloat
     var trailing: CGFloat
@@ -2287,8 +2287,7 @@ struct NotchNoticeWings: Equatable {
 struct NotchGeometry: Equatable {
     let screen: CGRect
     /// How far the island's centre sits right of the camera's: a closed
-    /// notice, a song's name or a headline at rest reaches further toward
-    /// its wider side. Zero everywhere else.
+    /// notice reaches further toward its wider side. Zero everywhere else.
     var surfaceShift: CGFloat = 0
     let cameraWidth: CGFloat
     let physicalCamera: CGRect?
@@ -2462,12 +2461,10 @@ struct NotchGeometry: Equatable {
                           width: headerCameraGap, height: min(cameraHeight, size.height))
         }
         // A capsule has no camera to toggle from: all of it opens the island.
-        let cameraOnly = compactActivity && !floats
-        let width = cameraOnly ? cameraWidth : size.width
+        let width = compactActivity && !floats ? cameraWidth : size.width
         let height = hasHeader ? min(safeContentTop, size.height)
             : compactActivity && compactActivityUsesFooter ? compactActivityTopPadding : size.height
-        // Over the camera, wherever a strip reaching to one side puts it.
-        return CGRect(x: (size.width - width) / 2 - (cameraOnly ? surfaceShift : 0), y: 0, width: width, height: height)
+        return CGRect(x: (size.width - width) / 2, y: 0, width: width, height: height)
     }
 
     var restingWingWidth: CGFloat {
@@ -2477,21 +2474,13 @@ struct NotchGeometry: Equatable {
     var collapsed: CGSize {
         CGSize(width: min(screen.width - 24, cameraWidth + restingWingWidth * 2), height: stripHeight)
     }
-    /// A headline reaches further right than its points do left. The other
-    /// resting choices keep their even wings exactly.
-    func restingWings(with content: NotchIdleContent) -> NotchNoticeWings {
-        content == .news ? NotchNewsSupport.restingWings(room: compactSideRoom)
-            : NotchNoticeWings(leading: restingWingWidth, trailing: restingWingWidth)
+    /// A headline needs wider wings than the other resting choices, which
+    /// keep theirs exactly.
+    func restingWingWidth(with content: NotchIdleContent) -> CGFloat {
+        content == .news ? NotchNewsSupport.restingWingWidth(room: compactSideRoom) : restingWingWidth
     }
     func collapsed(with content: NotchIdleContent) -> CGSize {
-        let wings = restingWings(with: content)
-        return CGSize(width: min(screen.width - 24, cameraWidth + (wings.leading + wings.trailing)), height: stripHeight)
-    }
-    /// How far the centre of the island resting with `content` sits from the
-    /// camera's. A capsule has no camera to keep its sides around.
-    func restingShift(with content: NotchIdleContent) -> CGFloat {
-        let wings = restingWings(with: content)
-        return floats ? 0 : (wings.trailing - wings.leading) / 2
+        CGSize(width: min(screen.width - 24, cameraWidth + restingWingWidth(with: content) * 2), height: stripHeight)
     }
     func restingSize(showsContent: Bool, with content: NotchIdleContent = .none) -> CGSize {
         if showsContent { return collapsed(with: content) }

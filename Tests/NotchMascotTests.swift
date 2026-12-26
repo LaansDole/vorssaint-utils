@@ -729,24 +729,6 @@ enum NotchMascotTests {
         suite.expect(right.mirrored && abs(right.rest - (268 - left.rest)) < 0.01 && right.hidden == left.hidden
                      && right.rest - right.size / 2 >= 224 + 4 && right.rest + right.size / 2 <= 268,
                      "on the right it rests whole inside the right wing, as far from the camera as on the left")
-        // Beside a headline's uneven wings it stands as far from the camera, and strolls the whole strip.
-        for (side, even) in [(NotchMascotSide.left, left), (.right, right)] {
-            let uneven = NotchMascotSupport.track(stripWidth: 58 + 180 + 182, stripHeight: 32, wing: 58, trailing: 182,
-                                                  cameraWidth: 180, floats: false, bodyHeight: 32, side: side)
-            func offset(_ track: NotchMascotTrack, _ x: CGFloat) -> CGFloat { x - (track.hidden!.lowerBound + 90) }
-            suite.expect(uneven.hidden == 58...238 && abs(offset(uneven, uneven.rest) - offset(even, even.rest)) < 0.01
-                         && abs(offset(uneven, uneven.leftSide.rest) - offset(left, left.rest)) < 0.01
-                         && abs(offset(uneven, uneven.flipped.flipped.rest) - offset(even, even.rest)) < 0.01,
-                         "over a headline it keeps its place beside the camera on the \(side)")
-            for kind in [NotchMascotVisit.Kind.cameo(.love), .linger(.love), .home, .countdown(3), .retreat] {
-                let path = NotchMascotMotion.path(for: kind, on: uneven), plain = NotchMascotMotion.path(for: kind, on: even)
-                suite.expect(zip(path.x, plain.x).allSatisfy { abs(offset(uneven, $0) - offset(even, $1)) < 0.01 },
-                             "what keeps to its wing moves the same beside the camera")
-            }
-            let pass = NotchMascotMotion.path(for: .pass, on: uneven).x
-            suite.expect(abs(pass.min()! + uneven.size) < 0.01 && abs(pass.max()! - uneven.width - uneven.size) < 0.01,
-                         "a stroll goes in and out past the ends the strip really has")
-        }
         let capsule = NotchMascotSupport.track(stripWidth: 76, stripHeight: 24, wing: 0, cameraWidth: 0,
                                                floats: true, bodyHeight: 20, side: .right)
         suite.expect(!capsule.mirrored && capsule.rest == 38, "a capsule keeps it in the middle on either side")

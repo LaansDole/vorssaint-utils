@@ -717,18 +717,6 @@ enum NotchPresentationRefreshContract {
         suite.expect(strip.windowHost?.steady == false && !strip.musicStripFitsInPlace,
                      "a request left over when the strip is gone never steadies another activity")
 
-        // A headline at rest is one surface: all of it takes a click, where it is drawn.
-        let headline = Service()
-        headline.expanded = false
-        headline.geometry = NotchGeometry(screen: headline.geometry.screen, safeAreaTop: 32, cameraWidth: 210, compactSideRoom: 400)
-        headline.surfaceShift = 62
-        headline.refreshPresentation(animated: false)
-        suite.expect(headline.windowHost!.activationRect == CGRect(origin: .zero, size: headline.surfaceSize),
-                     "the resting headline's button covers its uneven surface end to end")
-        suite.expect(headline.restingMenuSpaceFrame?.midX == headline.geometry.screen.midX + 62
-                     && headline.restingMenuSpaceFrame == headline.windowHost?.frame,
-                     "status items are looked for under the headline as it is drawn")
-
         let capsule = Service()
         capsule.expanded = false
         capsule.geometry = NotchGeometry(screen: capsule.geometry.screen, safeAreaTop: 0, cameraWidth: 0,

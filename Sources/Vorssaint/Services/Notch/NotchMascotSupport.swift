@@ -793,18 +793,8 @@ struct NotchMascotTrack: Equatable {
         guard mirrored else { return self }
         var left = self
         left.mirrored = false
-        // As far from the camera on its other side, whatever each wing's width.
-        left.rest = hidden.map { $0.lowerBound + $0.upperBound - rest } ?? width - rest
+        left.rest = width - rest
         return left
-    }
-
-    /// The strip seen in a mirror, wings and all.
-    var flipped: NotchMascotTrack {
-        var other = self
-        other.mirrored.toggle()
-        other.rest = width - rest
-        other.hidden = hidden.map { (width - $0.upperBound)...(width - $0.lowerBound) }
-        return other
     }
 
     /// Where it says hello across the strip: past the camera, as far from it
@@ -904,7 +894,10 @@ enum NotchMascotMotion {
             case .countdown, .retreat: return NotchMascotPath()
             }
         }
-        var path = self.path(for: kind, on: track.flipped)
+        var left = track
+        left.mirrored = false
+        left.rest = track.width - track.rest
+        var path = self.path(for: kind, on: left)
         path.x = path.x.map { track.width - $0 }
         path.gaze = path.gaze.map { -$0 }
         return path
@@ -1332,9 +1325,8 @@ enum NotchMascotSupport {
 
     /// Where it rests in a strip with a camera: inside a wing, a little way
     /// from the camera, so it sits beside it and never under it. A capsule
-    /// has no camera, so it rests in the middle whatever the side. `trailing`
-    /// is the right wing where it is not as wide as the left one, `wing`.
-    static func track(stripWidth: CGFloat, stripHeight: CGFloat, wing: CGFloat, trailing: CGFloat? = nil,
+    /// has no camera, so it rests in the middle whatever the side.
+    static func track(stripWidth: CGFloat, stripHeight: CGFloat, wing: CGFloat,
                       cameraWidth: CGFloat, floats: Bool, bodyHeight: CGFloat,
                       side: NotchMascotSide = .left) -> NotchMascotTrack {
         if floats {
@@ -1344,9 +1336,8 @@ enum NotchMascotSupport {
                                     ceiling: max(0, (stripHeight - bodyHeight) / 2))
         }
         let size = self.size(stripHeight: stripHeight, floats: false)
-        let own = side == .right ? trailing ?? wing : wing
-        let gap = max(4, min(8, own - size - 6))
-        let rest = max(size / 2, own - gap - size / 2)
+        let gap = max(4, min(8, wing - size - 6))
+        let rest = max(size / 2, wing - gap - size / 2)
         return NotchMascotTrack(width: stripWidth, height: stripHeight, size: size,
                                 rest: side == .right ? stripWidth - rest : rest,
                                 hidden: wing...(wing + cameraWidth), baseline: stripHeight / 2 + 0.5,

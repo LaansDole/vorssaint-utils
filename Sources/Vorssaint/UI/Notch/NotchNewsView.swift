@@ -81,33 +81,33 @@ enum NotchNewsResting {
             .lineLimit(lines).truncationMode(.tail).multilineTextAlignment(.leading)
     }
 
-    /// A story's points, smaller than its words, and smaller still where
-    /// five digits meet a narrow wing.
-    static func points(_ count: Int) -> some View {
-        Text(verbatim: String(count)).font(.system(size: 9, weight: .medium)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.7)
+    /// A story's points, smaller than its words.
+    static func points(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 9, weight: .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.9)
     }
 }
 
 /// One wing of the closed island resting with Hacker News: the mark and the
-/// story's bare points on the left, the whole headline on the right, both
-/// against the camera. The camera is black in a black island, so words on
-/// both sides of it would read as a sentence with a hole. With no room for
-/// words, the mark on the left and the points on the right. Before the first
-/// reading, the mark alone.
+/// story's points on the left, the whole headline on the right, both against
+/// the camera. The camera is black in a black island, so words on both sides
+/// of it would read as a sentence with a hole. In a wing too narrow for
+/// words, the mark and the bare points. Before the first reading, the mark
+/// alone.
 struct NotchNewsRestingWing: View {
     let leading: Bool
-    let wings: NotchNoticeWings
+    let wing: CGFloat
     let stripHeight: CGFloat
     /// What the wing keeps clear at the island's end, past its shoulder.
     let edgeInset: CGFloat
+    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         NotchNewsRestingStory { story in
             content(story)
                 .padding(leading ? .leading : .trailing, edgeInset)
                 .padding(leading ? .trailing : .leading, NotchNewsResting.cameraGap)
-                .frame(width: leading ? wings.leading : wings.trailing, alignment: leading ? .trailing : .leading)
+                .frame(width: wing, alignment: leading ? .trailing : .leading)
                 // The headline is read once, from the left wing.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)
@@ -116,19 +116,20 @@ struct NotchNewsRestingWing: View {
     }
 
     @ViewBuilder private func content(_ story: NotchNewsItem?) -> some View {
-        let readsWords = wings.trailing >= NotchNewsSupport.restingHeadlineMinimum
+        let readsWords = wing >= NotchNewsSupport.restingHeadlineWing
         if leading {
             HStack(spacing: NotchNewsResting.markGap) {
                 NotchNewsResting.mark
                 if readsWords, let points = story?.points {
-                    NotchNewsResting.points(points).foregroundStyle(.white.opacity(0.7))
+                    NotchNewsResting.points(FeatureStrings.notchNews(l10n.language).points(points))
+                        .foregroundStyle(.white.opacity(0.7))
                 }
             }
         } else if readsWords, let story {
             NotchNewsResting.headline(story.title,
                                       lines: NotchNewsSupport.restingHeadlineLines(stripHeight: stripHeight))
         } else if let points = story?.points {
-            NotchNewsResting.points(points).foregroundStyle(.white)
+            NotchNewsResting.points(String(points)).foregroundStyle(.white)
         }
     }
 }

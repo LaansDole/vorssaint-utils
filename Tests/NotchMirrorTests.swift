@@ -415,26 +415,6 @@ enum NotchMirrorContract {
         service.mascotVisible = false
         service.syncMirrors()
 
-        // A headline reaches further right in a copy too, by that display's own room.
-        service.idleContent = .news
-        service.syncMirrors()
-        let headline = service.mirrors[1]
-        suite.expect(headline?.model.geometry.surfaceShift == 62 && headline?.model.size.width == 58 + 185 + 182
-                     && headline?.host.panel.frame.minX == builtIn.frame.midX - 185 / 2 - 58
-                     && headline?.host.activationRect == CGRect(origin: .zero, size: headline?.model.size ?? .zero),
-                     "a copy resting with a headline keeps its gap over its own camera and takes a click end to end")
-        service.hostedStatusFrames[1] = [CGRect(x: builtIn.frame.midX + 185 / 2 + 150, y: builtIn.frame.maxY - 28, width: 24, height: 24)]
-        service.syncMirrors()
-        suite.expect(headline?.model.geometry.surfaceShift == 0 && headline?.model.geometry.compactSideRoom == nil,
-                     "a status item under the headline alone still has the copy step aside to the camera")
-        service.hostedStatusFrames = [:]
-        service.compactActivity = .timer
-        service.syncMirrors()
-        suite.expect(headline?.model.geometry.surfaceShift == 0, "a live activity in a copy stays centred on the camera")
-        service.compactActivity = nil
-        service.idleContent = .none
-        service.syncMirrors()
-
         // A click on a copy brings the island there, open, closing it where it was.
         service.displayID = 2
         service.expanded = true

@@ -560,7 +560,7 @@ final class NotchService: ObservableObject {
     /// In full screen, or hidden until hover, there is no headline to click.
     var restsWithNews: Bool {
         idleContent == .news && !hiddenInFullscreen && !NotchSupport.hidesUntilHover()
-            && (geometry.floats || geometry.restingWings(with: .news) != .zero)
+            && (geometry.floats || geometry.restingWingWidth(with: .news) > 0)
     }
 
     /// The companion as the island last synced its preferences. The views
@@ -1101,25 +1101,16 @@ final class NotchService: ObservableObject {
                 : resting
         }
         let resting = geometry.restingSize(showsContent: idleContent != .none || mascotShows(on: geometry), with: idleContent)
-        return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry, reach: abs(surfaceShift)) : resting
+        return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
     }
 
     /// How far the island's centre sits right of the camera's. Only a closed
-    /// notice beside a camera, the music strip naming its song or a headline
-    /// at rest reaches further toward its wider side. A capsule runs its
-    /// strips end to end.
+    /// notice beside a camera, or the music strip naming its song, reaches
+    /// further toward its wider side. A capsule runs its strips end to end.
     var surfaceShift: CGFloat {
         guard !geometry.floats, !fullscreenCompact, captureControls == nil, !expanded, !dragPlaceholder else { return 0 }
         if let notice { return noticeExpanded ? 0 : geometry.noticeShift(notice.wings(in: geometry)) }
-        if let named = namedMusicWings { return (named.trailing - named.leading) / 2 }
-        return restsWithNews && !peeking && compactActivity == nil ? geometry.restingShift(with: .news) : 0
-    }
-
-    /// The closed island's geometry, centred where its surface is drawn.
-    private var surfaceGeometry: NotchGeometry {
-        var shifted = geometry
-        shifted.surfaceShift = surfaceShift
-        return shifted
+        return namedMusicWings.map { ($0.trailing - $0.leading) / 2 } ?? 0
     }
 
     /// The open island around the Command Bar: the bar's width within the
@@ -1825,7 +1816,7 @@ final class NotchService: ObservableObject {
                       self.hoverOpeningEnabled, !self.statusItemOverlap,
                       !self.restingMenuItemOwnsPoint(NSEvent.mouseLocation),
                       self.windowHost?.blocksHoverReveal() == false,
-                      self.surfaceGeometry.contains(NSEvent.mouseLocation, in: self.watchesHiddenHover ? self.geometry.collapsed : self.surfaceSize) else { return }
+                      self.geometry.contains(NSEvent.mouseLocation, in: self.watchesHiddenHover ? self.geometry.collapsed : self.surfaceSize) else { return }
                 // Following the closed island ends as it opens or peeks.
                 self.removeHoverExitMonitors()
                 if UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) {
@@ -3021,10 +3012,10 @@ final class NotchService: ObservableObject {
                 in: strip, hasHeader: false, compactActivity: true)
                 .offsetBy(dx: (size.width - strip.width) / 2, dy: 0)
         } else {
-            var target = expanded ? expandedGeometry : compactActivityIsVisible ? compactActivityGeometry : geometry
-            target.surfaceShift = surfaceShift
-            activationRect = target.activationArea(in: size, hasHeader: expanded || peeking,
-                                                   compactActivity: compactActivityIsVisible, expandedHeader: expanded)
+            activationRect = (expanded ? expandedGeometry : compactActivityIsVisible ? compactActivityGeometry : geometry)
+                .activationArea(in: size, hasHeader: expanded || peeking, compactActivity: compactActivityIsVisible, expandedHeader: expanded)
+                // Over the camera, wherever a strip reaching to one side puts it.
+                .offsetBy(dx: -surfaceShift, dy: 0)
         }
         let text = FeatureStrings.notch(L10n.shared.language)
         windowHost?.setActivationArea(activationRect, title: expanded ? text.collapse : text.open,
@@ -3511,11 +3502,9 @@ final class NotchService: ObservableObject {
                 var geometry = baseGeometry(for: screen)
                 geometry.compactSideRoom = mirrorSideRoom(on: screen, geometry: geometry)
                 if activity == nil {
-                    geometry.surfaceShift = geometry.restingShift(with: idleContent)
                     let resting = mirrorSurface(on: geometry, activity: nil).size
                     if hostedStatusItemOverlaps(geometry.frame(for: resting), geometry: geometry, displayID: id) {
                         geometry.compactSideRoom = nil
-                        geometry.surfaceShift = 0
                     }
                 }
                 // A simulated island needs the menus' room at rest, as the island does.
@@ -3663,8 +3652,7 @@ final class NotchService: ObservableObject {
         // A notice takes these clicks as well, but a held preview has its own controls.
         guard running, !suspended, !expanded, captureControls == nil, !noticeExpanded,
               !dragPlaceholder, !heldDrag, let panel, panel.isVisible, !panel.ignoresMouseEvents else { return nil }
-        var geometry = compactActivityIsVisible ? compactActivityGeometry : self.geometry
-        geometry.surfaceShift = surfaceShift
+        let geometry = compactActivityIsVisible ? compactActivityGeometry : self.geometry
         // A notice can be visible even when a menu occupies the simulated cutout.
         guard geometry.isNotched || geometry.compactSideRoom != nil else { return nil }
         var size = surfaceSize
@@ -3908,7 +3896,7 @@ final class NotchService: ObservableObject {
         // as covered long after the item has gone.
         let size = surfaceSize
         guard size.width > 0, size.height > 0 else { return nil }
-        return surfaceGeometry.frame(for: size)
+        return geometry.frame(for: size)
     }
 
     /// Modern macOS hosts status items behind one menu-bar window. Sampling
@@ -5805,16 +5793,13 @@ extension NotchService {
 
     /// Where it rests in the closed island.
     private var mascotClosedTrack: NotchMascotTrack {
-        let wings = geometry.restingWings(with: idleContent)
-        return NotchMascotSupport.track(stripWidth: geometry.collapsed(with: idleContent).width, stripHeight: geometry.stripHeight,
-                                        wing: wings.leading, trailing: wings.trailing, cameraWidth: geometry.cameraWidth,
-                                        floats: false, bodyHeight: geometry.stripBodyHeight, side: mascotSide)
+        NotchMascotSupport.track(stripWidth: geometry.collapsed(with: idleContent).width, stripHeight: geometry.stripHeight,
+                                 wing: geometry.restingWingWidth(with: idleContent), cameraWidth: geometry.cameraWidth,
+                                 floats: false, bodyHeight: geometry.stripBodyHeight, side: mascotSide)
     }
 
     /// Its centre's offset from the camera's where it rests closed.
-    private var mascotClosedOffset: CGFloat {
-        mascotClosedTrack.rest + geometry.restingShift(with: idleContent) - geometry.collapsed(with: idleContent).width / 2
-    }
+    private var mascotClosedOffset: CGFloat { mascotClosedTrack.rest - geometry.collapsed(with: idleContent).width / 2 }
 
     /// The companion moved to the camera's other side in Settings: from where
     /// it rested it goes behind the camera, across, and out on the new side.

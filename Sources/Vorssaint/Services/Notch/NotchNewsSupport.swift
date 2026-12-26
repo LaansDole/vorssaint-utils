@@ -275,24 +275,20 @@ enum NotchNewsSupport {
 
     /// How long the resting island shows one story before the next.
     static let restingInterval: TimeInterval = 60
-    /// The left wing beside a headline: Hacker News' mark and the points.
-    static let restingPointsWing: CGFloat = 58
-    /// The headline's wing, when the menus leave it.
-    static let restingHeadlineWing: CGFloat = 182
+    /// A wing wide enough to read a headline in, when the menus leave it.
+    static let restingWing: CGFloat = 120
     /// Narrower than this a line holds too few letters to read: the mark and
-    /// the points alone then, one on each side.
-    static let restingHeadlineMinimum: CGFloat = 96
-    /// The wing every other resting choice has.
+    /// the points then.
+    static let restingHeadlineWing: CGFloat = 96
+    /// The wing every resting choice has.
     static let restingCompactWing: CGFloat = 44
 
-    /// The sides of the island resting with a headline, in the `room` the
-    /// menus leave beside the camera: the same for every headline, so the
-    /// island never changes width or place as they change.
-    static func restingWings(room: CGFloat?) -> NotchNoticeWings {
-        let available = min(restingHeadlineWing, max(0, room ?? 0)).rounded(.down)
-        if available >= restingHeadlineMinimum { return NotchNoticeWings(leading: restingPointsWing, trailing: available) }
-        let wing = available >= restingCompactWing ? restingCompactWing : 0
-        return NotchNoticeWings(leading: wing, trailing: wing)
+    /// A wing of the island resting with a headline, in the `room` the menus
+    /// leave beside the camera: the same for every headline, so the island
+    /// never changes width as they change.
+    static func restingWingWidth(room: CGFloat?) -> CGFloat {
+        let available = min(restingWing, max(0, room ?? 0)).rounded(.down)
+        return available >= restingHeadlineWing ? available : available >= restingCompactWing ? restingCompactWing : 0
     }
 
     /// How many stories the resting island goes through.

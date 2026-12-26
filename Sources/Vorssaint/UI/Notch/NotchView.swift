@@ -673,12 +673,12 @@ struct NotchRestingStrip: View {
     }
 
     var body: some View {
-        // A headline's wings are uneven; every other choice keeps its own.
-        let wings = geometry.restingWings(with: service.idleContent)
+        // A headline's wings are wider; every other choice keeps its own.
+        let wing = geometry.restingWingWidth(with: service.idleContent)
         let strip = geometry.collapsed(with: service.idleContent).width
         ZStack {
             HStack(spacing: 0) {
-                if service.idleContent != .none, wings != .zero {
+                if service.idleContent != .none, wing > 0 {
                     // Each wing keeps its width even when it has nothing to
                     // show, or the other one slides toward the camera.
                     ZStack(alignment: .trailing) {
@@ -698,12 +698,12 @@ struct NotchRestingStrip: View {
                             NotchAgentRestingWing(leading: true)
                                 .padding(.leading, restingBatteryInset)
                         case .news:
-                            NotchNewsRestingWing(leading: true, wings: wings, stripHeight: geometry.stripHeight,
+                            NotchNewsRestingWing(leading: true, wing: wing, stripHeight: geometry.stripHeight,
                                                  edgeInset: restingBatteryInset)
                         case .none: EmptyView()
                         }
                     }
-                    .frame(width: wings.leading)
+                    .frame(width: wing)
                     .opacity(wingStepsAside(.left) ? 0 : 1)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: wingStepsAside(.left))
                     Color.clear.frame(width: geometry.cameraWidth)
@@ -726,12 +726,12 @@ struct NotchRestingStrip: View {
                             NotchAgentRestingWing(leading: false)
                                 .padding(.trailing, restingBatteryInset)
                         case .news:
-                            NotchNewsRestingWing(leading: false, wings: wings, stripHeight: geometry.stripHeight,
+                            NotchNewsRestingWing(leading: false, wing: wing, stripHeight: geometry.stripHeight,
                                                  edgeInset: restingBatteryInset)
                         case .none: EmptyView()
                         }
                     }
-                    .frame(width: wings.trailing)
+                    .frame(width: wing)
                     .opacity(wingStepsAside(.right) ? 0 : 1)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: wingStepsAside(.right))
                 } else { Color.clear }
@@ -740,7 +740,7 @@ struct NotchRestingStrip: View {
                 NotchMascotTrackView(look: NotchMascotSupport.look(),
                                      track: NotchMascotSupport.track(stripWidth: strip,
                                                                      stripHeight: geometry.stripHeight,
-                                                                     wing: wings.leading, trailing: wings.trailing,
+                                                                     wing: wing,
                                                                      cameraWidth: geometry.cameraWidth, floats: false,
                                                                      bodyHeight: geometry.stripBodyHeight,
                                                                      side: service.mascotSide),
@@ -761,8 +761,6 @@ struct NotchRestingStrip: View {
         .frame(height: geometry.stripHeight)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
-        // Uneven wings keep the gap between them over the camera.
-        .offset(x: geometry.restingShift(with: service.idleContent))
         .accessibilityHidden(true)
     }
 }
