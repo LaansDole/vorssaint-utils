@@ -240,6 +240,15 @@ enum NotchNewsTests {
             + "<link>https://example.com/1</link></item></channel></rss>"
         suite.expect(NotchNewsSupport.feedItems(from: Data(rss.utf8), feed: feed)?.first?.title == "Fish & chips – R&D; now",
                      "RSS, which cannot say, reads the codes as well, and a hidden character spelled out as one is still left out")
+        let journal = "<rss><channel><title>The <b>Cell</b></title><item><title>Growth of <i>E. <b>coli</b></i> in space</title>"
+            + "<link>https://example.com/1</link></item></channel></rss>"
+        let marked = NotchNewsSupport.feedItems(from: Data(journal.utf8), feed: feed)?.first
+        suite.expect(marked?.title == "Growth of E. coli in space" && marked?.source == "The Cell"
+                        && marked?.link == URL(string: "https://example.com/1"),
+                     "markup inside a title keeps all of its words and none of its tags")
+        suite.expect(atomTitle("<title type=\"xhtml\"><div xmlns=\"http://www.w3.org/1999/xhtml\">Less <em>is</em> more</div></title>")
+                        == "Tom & Co: Less is more",
+                     "an Atom title written as XHTML is a headline too")
     }
 
     private static func dateContracts(_ suite: TestSuite) {

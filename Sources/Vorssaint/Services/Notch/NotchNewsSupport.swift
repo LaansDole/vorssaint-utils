@@ -368,6 +368,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
     private var text = ""
     /// The title being read is HTML, which spells characters as codes.
     private var isHTML = false
+    /// How deep in a title's own markup the reader is. Its words are the
+    /// title's, its tags are not.
+    private var markup = 0
     /// An Atom entry's alternate link wins over any other it lists.
     private var hasAlternate = false
 
@@ -375,6 +378,7 @@ private final class FeedReader: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String] = [:]) {
+        if markup > 0 || path.last == "title" { markup += 1; return }
         let element = name.lowercased()
         if path.isEmpty {
             recognized = element == "rss" || element == "feed"
@@ -406,6 +410,7 @@ private final class FeedReader: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        if markup > 0 { markup -= 1; return }
         let element = name.lowercased()
         defer {
             if path.last == element { path.removeLast() }
