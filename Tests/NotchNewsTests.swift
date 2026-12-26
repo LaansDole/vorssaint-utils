@@ -145,6 +145,9 @@ enum NotchNewsTests {
                         && capped.urls.first?.host == "feed1.example",
                      "ten feeds are read, in the order typed, and the rest are counted")
         suite.expect(NotchNewsSupport.feeds(from: " \n\n") == NotchNewsFeedList(), "an empty box has no feeds and no complaints")
+        suite.expect(FeatureStrings.notchNews(.enUS).overLimit == "Only the first 10 feeds are read."
+                        && AppLanguage.allCases.allSatisfy { FeatureStrings.notchNews($0).overLimit.contains("10") },
+                     "too many feeds are told how many are read, not how many are left out")
         suite.expect(NotchNewsSupport.allowsRequest(to: URL(string: "https://example.com/a"))
                         && !NotchNewsSupport.allowsRequest(to: URL(string: "http://example.com/a"))
                         && !NotchNewsSupport.allowsRequest(to: URL(string: "file:///tmp/a"))

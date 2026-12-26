@@ -31,7 +31,7 @@ struct NotchNewsSettingsControls: View {
                 Text(text.rejected(line)).font(.caption).foregroundStyle(.orange)
             }
             if list.overLimit > 0 {
-                Text(text.overLimit(list.overLimit)).font(.caption).foregroundStyle(.orange)
+                Text(text.overLimit).font(.caption).foregroundStyle(.orange)
             }
         }
         .onChange(of: hackerNews) { NotchService.shared.syncWithPreferences() }

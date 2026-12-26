@@ -33,7 +33,8 @@ struct NotchNewsStrings {
     let agreement: CountAgreement
 
     func rejected(_ line: String) -> String { String(format: rejectedFormat, line) }
-    func overLimit(_ count: Int) -> String { String(format: overLimitFormat, count) }
+    /// Too many feeds typed: how many of them are read.
+    var overLimit: String { String(format: overLimitFormat, NotchNewsSupport.maxFeeds) }
     func loadFailed(_ host: String) -> String { String(format: loadFailedFormat, host) }
     func points(_ count: Int) -> String { String(format: form(count, pointsOne, pointsFew, pointsMany), count) }
     func comments(_ count: Int) -> String { String(format: form(count, commentsOne, commentsFew, commentsMany), count) }
