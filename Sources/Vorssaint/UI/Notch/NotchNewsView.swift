@@ -62,16 +62,11 @@ private struct NotchNewsRestingStory<Content: View>: View {
 }
 
 enum NotchNewsResting {
-    static let font = NSFont.systemFont(ofSize: 10, weight: .medium)
     static let markSide: CGFloat = 11
-    /// Between the mark and the words after it.
+    /// Between the mark and the text after it.
     static let markGap: CGFloat = 5
-    /// Between the words and the camera, the same on both sides of it.
+    /// Between what a wing shows and the camera, the same on both sides of it.
     static let cameraGap: CGFloat = 6
-
-    static func width(_ text: String) -> CGFloat {
-        (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-    }
 
     /// Hacker News' own mark, always at full strength.
     static var mark: some View {
@@ -80,8 +75,10 @@ enum NotchNewsResting {
             .overlay(Text(verbatim: "Y").font(.system(size: 8, weight: .bold)).foregroundStyle(.white))
     }
 
-    static func headline(_ text: String) -> some View {
-        Text(verbatim: text).font(Font(font as CTFont)).foregroundStyle(.white).lineLimit(1)
+    /// A story's words, cut with an ellipsis at the end of the last line.
+    static func headline(_ text: String, lines: Int = 1) -> some View {
+        Text(verbatim: text).font(.system(size: 10, weight: .medium)).foregroundStyle(.white)
+            .lineLimit(lines).truncationMode(.tail).multilineTextAlignment(.leading)
     }
 
     /// A story's points, smaller than its words.
@@ -91,27 +88,26 @@ enum NotchNewsResting {
     }
 }
 
-/// One wing of the closed island resting with Hacker News. A headline reads
-/// across the camera: the mark and its first words on the left, the rest on
-/// the right, each against the camera so the gap is the camera alone. One
-/// that fits on the left leaves the right wing its points. In a wing too
-/// narrow for words, the mark and the points. Before the first reading, the
-/// mark alone.
+/// One wing of the closed island resting with Hacker News: the mark and the
+/// story's points on the left, the whole headline on the right, both against
+/// the camera. The camera is black in a black island, so words on both sides
+/// of it would read as a sentence with a hole. In a wing too narrow for
+/// words, the mark and the bare points. Before the first reading, the mark
+/// alone.
 struct NotchNewsRestingWing: View {
     let leading: Bool
     let wing: CGFloat
+    let stripHeight: CGFloat
     /// What the wing keeps clear at the island's end, past its shoulder.
     let edgeInset: CGFloat
     @ObservedObject private var l10n = L10n.shared
 
-    /// What the left wing has for words.
-    private var leftRoom: CGFloat {
-        max(0, wing - edgeInset - NotchNewsResting.markSide - NotchNewsResting.markGap - NotchNewsResting.cameraGap)
-    }
-
     var body: some View {
         NotchNewsRestingStory { story in
             content(story)
+                .padding(leading ? .leading : .trailing, edgeInset)
+                .padding(leading ? .trailing : .leading, NotchNewsResting.cameraGap)
+                .frame(width: wing, alignment: leading ? .trailing : .leading)
                 // The headline is read once, from the left wing.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)
@@ -120,34 +116,20 @@ struct NotchNewsRestingWing: View {
     }
 
     @ViewBuilder private func content(_ story: NotchNewsItem?) -> some View {
-        if wing < NotchNewsSupport.restingHeadlineWing {
-            // Both keep off the camera's edge, as the words of a headline do.
-            if leading {
-                NotchNewsResting.mark.padding(.leading, edgeInset).padding(.trailing, NotchNewsResting.cameraGap)
-            } else if let points = story?.points {
-                NotchNewsResting.points(String(points)).foregroundStyle(.white)
-                    .padding(.trailing, edgeInset).padding(.leading, NotchNewsResting.cameraGap)
-            }
-        } else {
-            let halves = NotchNewsSupport.restingSplit(story?.title ?? "", width: leftRoom, measure: NotchNewsResting.width)
-            HStack(spacing: 0) {
-                if leading {
-                    NotchNewsResting.mark
-                    Spacer(minLength: NotchNewsResting.markGap)
-                    NotchNewsResting.headline(halves.left).minimumScaleFactor(0.9)
-                } else {
-                    if let points = NotchNewsSupport.restingPoints(of: story, rest: halves.right) {
-                        NotchNewsResting.points(FeatureStrings.notchNews(l10n.language).points(points))
-                            .foregroundStyle(.white.opacity(0.7))
-                    } else {
-                        NotchNewsResting.headline(halves.right).truncationMode(.tail)
-                    }
-                    Spacer(minLength: 0)
+        let readsWords = wing >= NotchNewsSupport.restingHeadlineWing
+        if leading {
+            HStack(spacing: NotchNewsResting.markGap) {
+                NotchNewsResting.mark
+                if readsWords, let points = story?.points {
+                    NotchNewsResting.points(FeatureStrings.notchNews(l10n.language).points(points))
+                        .foregroundStyle(.white.opacity(0.7))
                 }
             }
-            .padding(leading ? .leading : .trailing, edgeInset)
-            .padding(leading ? .trailing : .leading, NotchNewsResting.cameraGap)
-            .frame(width: wing)
+        } else if readsWords, let story {
+            NotchNewsResting.headline(story.title,
+                                      lines: NotchNewsSupport.restingHeadlineLines(stripHeight: stripHeight))
+        } else if let points = story?.points {
+            NotchNewsResting.points(String(points)).foregroundStyle(.white)
         }
     }
 }
@@ -159,7 +141,7 @@ struct NotchNewsRestingCapsule: View {
         NotchNewsRestingStory { story in
             HStack(spacing: NotchNewsResting.markGap) {
                 NotchNewsResting.mark
-                if let story { NotchNewsResting.headline(story.title).truncationMode(.tail) }
+                if let story { NotchNewsResting.headline(story.title) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)

@@ -277,8 +277,9 @@ enum NotchNewsSupport {
     static let restingInterval: TimeInterval = 60
     /// A wing wide enough to read a headline in, when the menus leave it.
     static let restingWing: CGFloat = 120
-    /// Narrower than this a wing reads no words: the mark and the points then.
-    static let restingHeadlineWing: CGFloat = 72
+    /// Narrower than this a line holds too few letters to read: the mark and
+    /// the points then.
+    static let restingHeadlineWing: CGFloat = 96
     /// The wing every resting choice has.
     static let restingCompactWing: CGFloat = 44
 
@@ -303,27 +304,9 @@ enum NotchNewsSupport {
         return (minute % count + count) % count
     }
 
-    /// A headline read across the camera: on the left the words that fit in
-    /// `width`, on the right the rest. A first word too long for the left,
-    /// as in a script without spaces, breaks between characters.
-    static func restingSplit(_ title: String, width: CGFloat, measure: (String) -> CGFloat) -> (left: String, right: String) {
-        let words = title.split(separator: " ")
-        guard !words.isEmpty else { return ("", "") }
-        var fitted = 0
-        while fitted < words.count, measure(words[...fitted].joined(separator: " ")) <= width { fitted += 1 }
-        if fitted > 0 { return (words[..<fitted].joined(separator: " "), words[fitted...].joined(separator: " ")) }
-        let line = words.joined(separator: " ")
-        var end = line.startIndex
-        while end < line.endIndex, measure(String(line[...end])) <= width { end = line.index(after: end) }
-        return (line[..<end].trimmingCharacters(in: .whitespaces), line[end...].trimmingCharacters(in: .whitespaces))
-    }
-
-    /// The points the right wing shows when the headline left it nothing to
-    /// say, `rest` being what is left of it: an empty band beside the camera
-    /// otherwise. Nil while words are left, or when no points are known.
-    static func restingPoints(of story: NotchNewsItem?, rest: String) -> Int? {
-        rest.isEmpty ? story?.points : nil
-    }
+    /// How many lines a headline takes in a strip this high: two only where
+    /// both show whole.
+    static func restingHeadlineLines(stripHeight: CGFloat) -> Int { stripHeight >= 28 ? 2 : 1 }
 
     // MARK: Merging
 

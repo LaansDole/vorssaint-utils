@@ -698,7 +698,8 @@ struct NotchRestingStrip: View {
                             NotchAgentRestingWing(leading: true)
                                 .padding(.leading, restingBatteryInset)
                         case .news:
-                            NotchNewsRestingWing(leading: true, wing: wing, edgeInset: restingBatteryInset)
+                            NotchNewsRestingWing(leading: true, wing: wing, stripHeight: geometry.stripHeight,
+                                                 edgeInset: restingBatteryInset)
                         case .none: EmptyView()
                         }
                     }
@@ -725,7 +726,8 @@ struct NotchRestingStrip: View {
                             NotchAgentRestingWing(leading: false)
                                 .padding(.trailing, restingBatteryInset)
                         case .news:
-                            NotchNewsRestingWing(leading: false, wing: wing, edgeInset: restingBatteryInset)
+                            NotchNewsRestingWing(leading: false, wing: wing, stripHeight: geometry.stripHeight,
+                                                 edgeInset: restingBatteryInset)
                         case .none: EmptyView()
                         }
                     }

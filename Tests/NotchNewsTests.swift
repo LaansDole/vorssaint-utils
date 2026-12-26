@@ -576,8 +576,8 @@ extension NotchNewsTests {
         off.service.stop()
     }
 
-    /// The resting island's headline: which story, how it reads across the
-    /// camera, how wide its wings are and what a click on it opens.
+    /// The resting island's headline: which story, on how many lines, how
+    /// wide its wings are and what a click on it opens.
     static func restingHeadlineContracts(_ suite: TestSuite) {
         func story(_ id: Int) -> NotchNewsItem {
             NotchNewsItem(title: "S\(id)", link: URL(string: "https://s.example/\(id)")!, source: NotchNewsSupport.hackerNewsName,
@@ -588,29 +588,9 @@ extension NotchNewsTests {
                         && NotchNewsSupport.restingStories([post]).isEmpty,
                      "the island rests with Hacker News stories only, in the page's order")
 
-        // Six points a character, so a width is a number of characters.
-        func split(_ title: String, _ characters: CGFloat) -> [String] {
-            let halves = NotchNewsSupport.restingSplit(title, width: characters * 6) { CGFloat($0.count) * 6 }
-            return [halves.left, halves.right]
-        }
-        suite.expect(split("Freenet 1.0", 13) == ["Freenet 1.0", ""], "a headline that fits stays left of the camera")
-        suite.expect(split("The Grug Brained Developer (2022)", 13) == ["The Grug", "Brained Developer (2022)"]
-                        && split("The Grug Brained Developer (2022)", 16) == ["The Grug Brained", "Developer (2022)"],
-                     "a longer one breaks after the last word that fits on the left")
-        suite.expect(split("Supercalifragilistic news", 10) == ["Supercalif", "ragilistic news"],
-                     "a first word too long for the left breaks between its letters")
-        suite.expect(split("日本語のニュースの見出しです", 5) == ["日本語のニ", "ュースの見出しです"],
-                     "a headline without spaces breaks between characters")
-        suite.expect(split("", 13) == ["", ""] && split("   ", 13) == ["", ""], "no headline is no text on either side")
-        suite.expect(split("Freenet 1.0", 0) == ["", "Freenet 1.0"], "with no room on the left everything goes right")
-        var scored = story(1)
-        scored.points = 342
-        suite.expect(NotchNewsSupport.restingPoints(of: scored, rest: split("Freenet 1.0", 13)[1]) == 342,
-                     "a headline that fits on the left leaves the right wing its points")
-        suite.expect(NotchNewsSupport.restingPoints(of: scored, rest: "Developer (2022)") == nil
-                        && NotchNewsSupport.restingPoints(of: story(1), rest: "") == nil
-                        && NotchNewsSupport.restingPoints(of: nil, rest: "") == nil,
-                     "words left over come first, and without points or a story the right wing stays empty")
+        suite.expect([0, 25, 27.9].allSatisfy { NotchNewsSupport.restingHeadlineLines(stripHeight: $0) == 1 }
+                        && [28, 33, 38].allSatisfy { NotchNewsSupport.restingHeadlineLines(stripHeight: $0) == 2 },
+                     "a headline takes two lines where the strip is high enough to show both, else one")
 
         func index(_ seconds: TimeInterval, _ count: Int) -> Int? {
             NotchNewsSupport.restingIndex(at: Date(timeIntervalSince1970: seconds), count: count)
@@ -621,8 +601,8 @@ extension NotchNewsTests {
         suite.expect((0..<600).allSatisfy { index(1_798_000_020 + Double($0) / 10, 7) == index(1_798_000_020, 7) },
                      "within a minute every display and both wings read the same story")
 
-        let rooms: [(CGFloat?, CGFloat)] = [(nil, 0), (0, 0), (43, 0), (44, 44), (71, 44), (72, 72), (100, 100), (120, 120),
-                                           (400, 120)]
+        let rooms: [(CGFloat?, CGFloat)] = [(nil, 0), (0, 0), (43, 0), (44, 44), (72, 44), (95, 44), (95.9, 44), (96, 96), (100, 100),
+                                           (120, 120), (400, 120)]
         for (room, wing) in rooms {
             let geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 33, cameraWidth: 185,
                                          menuBarHeight: 33, compactSideRoom: room)
