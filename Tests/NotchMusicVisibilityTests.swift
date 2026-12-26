@@ -368,6 +368,20 @@ enum NotchMusicVisibilityTests {
             suite.expect(reader.running && service.compactActivity == .music,
                    "a saved battery choice keeps showing playing music on a Mac without a battery")
             PowerSampler.hasInternalBattery = true
+
+            // A click opens News in place of the page the person chose, so
+            // only while there is a headline in sight to click.
+            defaults.set(NotchIdleContent.news.rawValue, forKey: DefaultsKey.notchIdleContent)
+            suite.expect(!service.restsWithNews, "with no room measured beside the camera there is none")
+            service.geometry.compactSideRoom = 100
+            suite.expect(service.restsWithNews, "resting with Hacker News, the closed island has a headline to open")
+            service.hiddenInFullscreen = true
+            suite.expect(!service.restsWithNews, "in full screen the bare cutout has none")
+            service.hiddenInFullscreen = false
+            defaults.set(true, forKey: DefaultsKey.notchHideUntilHover)
+            suite.expect(!service.restsWithNews, "and neither has an island hidden until hover, which shows nothing at rest")
+            defaults.set(false, forKey: DefaultsKey.notchHideUntilHover)
+            service.geometry.compactSideRoom = nil
         }
 
         defaults.set(NotchIdleContent.none.rawValue, forKey: DefaultsKey.notchIdleContent)

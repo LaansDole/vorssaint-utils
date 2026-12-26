@@ -557,8 +557,10 @@ final class NotchService: ObservableObject {
     }
 
     /// The closed island shows Hacker News at rest: a click then opens News.
+    /// In full screen, or hidden until hover, there is no headline to click.
     var restsWithNews: Bool {
-        idleContent == .news && (geometry.floats || geometry.restingWingWidth(with: .news) > 0)
+        idleContent == .news && !hiddenInFullscreen && !NotchSupport.hidesUntilHover()
+            && (geometry.floats || geometry.restingWingWidth(with: .news) > 0)
     }
 
     /// The companion as the island last synced its preferences. The views
