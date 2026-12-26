@@ -7,6 +7,7 @@ enum NotchNewsTests {
     static func run(_ suite: TestSuite) {
         feedListContracts(suite)
         rssContracts(suite)
+        titleContracts(suite)
         atomContracts(suite)
         dateContracts(suite)
         hackerNewsContracts(suite)
@@ -184,6 +185,27 @@ enum NotchNewsTests {
             + "</channel></rss>"
         suite.expect(NotchNewsSupport.feedItems(from: Data(long.utf8), feed: feed)?.count == NotchNewsSupport.maxItems,
                      "a long feed gives only as many items as the page can show")
+    }
+
+    /// A title is somebody else's text: it stays one plain line whatever it carries.
+    private static func titleContracts(_ suite: TestSuite) {
+        func hits(_ title: String) -> [String]? {
+            let object: [String: Any] = ["hits": [["objectID": "1", "title": title]]]
+            return (try? JSONSerialization.data(withJSONObject: object)).flatMap(NotchNewsSupport.hackerNewsItems)?.map(\.title)
+        }
+        suite.expect(hits("Read \u{202E}gpj.exe\u{202C}\u{7} \u{2067}now\u{2069}\u{0}\u{9B}") == ["Read gpj.exe now"],
+                     "marks that turn the text after them around, and control characters, are left out of a title")
+        suite.expect(hits("\u{202E}\u{7}") == [], "a title of nothing else is no title")
+        let joined = "👨‍👩‍👧 نمی‌خواهم \u{200F}(עברית)\u{200F} 🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+        suite.expect(hits(joined) == [joined], "joined emoji, Persian and marked Hebrew read as written")
+        let long = hits(String(repeating: "word ", count: 50_000))?.first ?? ""
+        suite.expect(long.unicodeScalars.count == NotchNewsSupport.maxTitle && long.hasPrefix("word word"),
+                     "a title longer than any row is cut before it is measured or drawn")
+        let stacked = hits("a" + String(repeating: "\u{301}", count: 50_000))?.first ?? ""
+        suite.expect(stacked.unicodeScalars.count == NotchNewsSupport.maxTitle, "one letter under endless accents is cut too")
+        let feedName = "<rss><channel><title>Bl\u{202E}og</title><item><title>T</title><link>https://example.com/1</link></item></channel></rss>"
+        suite.expect(NotchNewsSupport.feedItems(from: Data(feedName.utf8), feed: feed)?.first?.source == "Blog",
+                     "a feed's own name is held to the same")
     }
 
     private static func atomContracts(_ suite: TestSuite) {

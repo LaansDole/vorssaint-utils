@@ -58,6 +58,8 @@ enum NotchNewsSupport {
     static let hackerNewsName = "Hacker News"
     static let maxFeeds = 10
     static let maxItems = 30
+    /// More of a title than two lines of the widest page can show.
+    static let maxTitle = 300
     static let minPointsRange = 10...1000
     static let minPointsStep = 10
     static let defaultMinPoints = 100
@@ -217,9 +219,22 @@ enum NotchNewsSupport {
         return url
     }
 
-    /// One line of plain text, whatever spacing the feed used.
+    /// One line of plain text, whatever spacing or hidden characters the feed
+    /// used, no longer than a row can show.
     static func cleaned(_ text: String) -> String {
-        text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        let readable = String(String.UnicodeScalarView(text.unicodeScalars.filter { !isHidden($0) }))
+        let line = readable.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        return String(String.UnicodeScalarView(line.unicodeScalars.prefix(maxTitle)))
+    }
+
+    /// A control character that is not spacing, or a mark that turns the text
+    /// after it around: it would reorder the points and age beside a title.
+    private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09...0x0D, 0x85: return false
+        case 0..<0x20, 0x7F..<0xA0, 0x202A...0x202E, 0x2066...0x2069: return true
+        default: return false
+        }
     }
 
     // MARK: Dates
