@@ -141,7 +141,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Quit apps.** See every open app in one list and quit them one by one, all at once or all but the one in front.
 - **Radial menu.** Open a customizable wheel of apps, files, shortcuts and tools around the pointer, with profiles and submenus.
 - **Scratchpad.** Keep autosaved notes in tabs, with Markdown preview and export, in a floating window or Dynamic Island.
-- **News.** Read the newest headlines from Hacker News, above the points you choose, and from your own RSS or Atom feeds in the Dynamic Island, each opening in your browser. The closed island can rest with a quiet count of the Hacker News stories that arrived since you last looked. Off until you install it on the Features page.
+- **News.** Read the newest headlines from Hacker News, above the points you choose, and from your own RSS or Atom feeds in the Dynamic Island, each opening in your browser. The closed island can rest with a Hacker News headline read across the camera, a new one every minute, and a click on it opens the page. Off until you install it on the Features page.
 - **Cleaning Mode.** Lock keyboard input while cleaning, with a black screen or a small visible indicator.
 
 ### Capture and create
