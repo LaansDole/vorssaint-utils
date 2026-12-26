@@ -281,8 +281,7 @@ struct NotchNewsView: View {
     private func detail(_ item: NotchNewsItem) -> String {
         var parts = news.showsSourceNames ? [item.source] : []
         if let date = item.date {
-            parts.append(date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)
-                .locale(l10n.language.formattingLocale())))
+            parts.append(NotchNewsSupport.age(of: date, locale: l10n.language.formattingLocale()))
         }
         if let points = item.points { parts.append(text.points(points)) }
         return parts.joined(separator: " · ")

@@ -262,9 +262,11 @@ enum NotchNewsSupport {
         return nil
     }
 
-    /// What a row's age is measured from: a headline dated ahead of the
-    /// clock reads as new, never as "in 2 hours".
-    static func ageReference(_ date: Date, now: Date) -> Date { min(date, now) }
+    /// How old a row says its headline is. One dated ahead of the clock reads
+    /// as new, never as "in 2 hours".
+    static func age(of date: Date, locale: Locale) -> String {
+        min(date, Date()).formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
+    }
 
     // MARK: Resting headline
 

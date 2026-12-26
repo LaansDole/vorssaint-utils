@@ -265,9 +265,10 @@ enum NotchNewsTests {
         for (text, expected) in cases {
             suite.expect(NotchNewsSupport.date(from: text) == expected.map(time), "date \"\(text)\" reads as \(expected ?? "none")")
         }
-        let now = time("2026-12-22T10:30:00Z")
-        suite.expect(NotchNewsSupport.ageReference(now.addingTimeInterval(7200), now: now) == now
-                        && NotchNewsSupport.ageReference(now.addingTimeInterval(-60), now: now) == now.addingTimeInterval(-60),
+        func age(_ seconds: TimeInterval) -> String {
+            NotchNewsSupport.age(of: Date(timeIntervalSinceNow: seconds), locale: Locale(identifier: "en_US"))
+        }
+        suite.expect(age(7200) == "now" && age(-7200).hasSuffix("ago"),
                      "a headline dated ahead of the clock is new, never in the future")
     }
 
