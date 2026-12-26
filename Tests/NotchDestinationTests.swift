@@ -121,6 +121,7 @@ enum NotchDestinationContract {
         var noticeExpanded = false
         var noticeWork: DispatchWorkItem?
         var compactActivity: NotchCompactActivity?
+        var restsWithNews = false
         var hoverState = NotchHoverState()
         var hoverWork: DispatchWorkItem?
         var requestedDetail: MetricDetailKind?
@@ -640,6 +641,27 @@ enum NotchDestinationContract {
             service.openActivity(.timer)
             suite.expect(service.selected == .timer && !service.showingAppPanel && !service.showingSections,
                    "a tap on the activity's strip opens its page while activities open")
+
+            // Resting with a headline, the island opens News as an activity opens its page.
+            service.compactActivity = nil
+            service.restsWithNews = true
+            service.expanded = false
+            service.open()
+            suite.expect(service.selected == .news && !service.showingAppPanel && !service.showingSections,
+                   "a click on the resting headline opens News over a saved app panel or Explore destination")
+            service.compactActivity = .timer
+            service.expanded = false
+            service.open()
+            suite.expect(service.selected == .timer, "an activity showing instead still wins")
+            service.compactActivity = nil
+            defaults.set(false, forKey: DefaultsKey.notchOpensActivity)
+            service.expanded = false
+            service.open()
+            suite.expect(service.selected != .news && service.showingAppPanel == (destination == .appPanel)
+                   && service.showingSections == (destination == .explore),
+                   "with activities turned off, the resting headline leaves the reopening choice alone")
+            defaults.set(true, forKey: DefaultsKey.notchOpensActivity)
+            service.restsWithNews = false
         }
         defaults.set("unknown-page", forKey: DefaultsKey.notchHomeModule)
         let invalid = Service()

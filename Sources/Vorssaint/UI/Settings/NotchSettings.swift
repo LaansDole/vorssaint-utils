@@ -1021,10 +1021,18 @@ struct NotchSettings: View {
                             Image(systemName: symbol).font(.system(size: 11))
                             RoundedRectangle(cornerRadius: 4).fill(.black).frame(width: 20, height: 12)
                             if item == .battery || item == .agents { Text(item == .agents ? "62%" : "76%").font(.system(size: 9, weight: .medium)) }
-                            else if item == .news { Text(verbatim: "3").font(.system(size: 9, weight: .medium)) }
+                            else if item == .news {
+                                // Two lines of a headline, as wide as the other tiles' readings.
+                                VStack(alignment: .leading, spacing: 2.5) {
+                                    Capsule().frame(width: 18, height: 2)
+                                    Capsule().frame(width: 11, height: 2)
+                                }
+                            }
                             else { Image(systemName: item == .music ? "waveform" : "minus").font(.system(size: 9)) }
                         } else { Color.clear.frame(width: 50, height: 12) }
-                    }.foregroundStyle(.white).padding(10).background(.black, in: Capsule())
+                    }
+                    // One height whatever the symbol, so every tile is as tall as the others.
+                    .frame(height: 14).foregroundStyle(.white).padding(10).background(.black, in: Capsule())
                     // One line in every language: a long name shrinks a little rather than wrap.
                     Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)

@@ -2002,6 +2002,13 @@ enum NotchSupport {
         return canRest(with: choice, in: defaults) ? choice : .none
     }
 
+    /// The page a click on the closed island opens of its own accord: the
+    /// activity it shows, else News while it rests with a headline. Nil with
+    /// opening the visible activity turned off, and with nothing showing.
+    static func closedClickModule(activity: NotchModule?, restsWithNews: Bool, opensActivity: Bool) -> NotchModule? {
+        opensActivity ? activity ?? (restsWithNews ? .news : nil) : nil
+    }
+
     /// Whether the closed island can rest with this content now. A choice it
     /// cannot show waits, still chosen, until its section or feature is back.
     /// The island's own switch stands apart, since it rules out every choice.
@@ -2467,8 +2474,16 @@ struct NotchGeometry: Equatable {
     var collapsed: CGSize {
         CGSize(width: min(screen.width - 24, cameraWidth + restingWingWidth * 2), height: stripHeight)
     }
-    func restingSize(showsContent: Bool) -> CGSize {
-        if showsContent { return collapsed }
+    /// A headline needs wider wings than the other resting choices, which
+    /// keep theirs exactly.
+    func restingWingWidth(with content: NotchIdleContent) -> CGFloat {
+        content == .news ? NotchNewsSupport.restingWingWidth(room: compactSideRoom) : restingWingWidth
+    }
+    func collapsed(with content: NotchIdleContent) -> CGSize {
+        CGSize(width: min(screen.width - 24, cameraWidth + restingWingWidth(with: content) * 2), height: stripHeight)
+    }
+    func restingSize(showsContent: Bool, with content: NotchIdleContent = .none) -> CGSize {
+        if showsContent { return collapsed(with: content) }
         // Bare, a capsule is shorter than the gap between an activity's
         // wings, closer to the phone's proportions, and on whole points,
         // as the window around it is.

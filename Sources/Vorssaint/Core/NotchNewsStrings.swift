@@ -5,9 +5,8 @@ import Foundation
 
 struct NotchNewsStrings {
     let title: String
-    /// The resting choice in Settings, and the count it shows read aloud.
+    /// The resting choice in Settings, and the mark read aloud before a headline arrives.
     let restingTitle: String
-    let restingUnseenFormat: String
     /// One line for the Features page.
     let hubDescription: String
     let hackerNews: String
@@ -36,7 +35,6 @@ struct NotchNewsStrings {
     func rejected(_ line: String) -> String { String(format: rejectedFormat, line) }
     func overLimit(_ count: Int) -> String { String(format: overLimitFormat, count) }
     func loadFailed(_ host: String) -> String { String(format: loadFailedFormat, host) }
-    func restingUnseen(_ count: Int) -> String { String(format: restingUnseenFormat, count) }
     func points(_ count: Int) -> String { String(format: form(count, pointsOne, pointsFew, pointsMany), count) }
     func comments(_ count: Int) -> String { String(format: form(count, commentsOne, commentsFew, commentsMany), count) }
 
@@ -61,7 +59,7 @@ extension FeatureStrings {
         switch language {
         case .enUS: return NotchNewsStrings(
             title: "News",
-            restingTitle: "Hacker News", restingUnseenFormat: "New on Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "The newest headlines from Hacker News and the feeds you choose, in the Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Front-page stories with at least this many points.",
@@ -83,7 +81,7 @@ extension FeatureStrings {
         )
         case .nl: return NotchNewsStrings(
             title: "Nieuws",
-            restingTitle: "Hacker News", restingUnseenFormat: "Nieuw op Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "De nieuwste koppen van Hacker News en de feeds die je kiest, in het Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Voorpaginaverhalen met minstens zoveel punten.",
@@ -105,7 +103,7 @@ extension FeatureStrings {
         )
         case .ptBR: return NotchNewsStrings(
             title: "Notícias",
-            restingTitle: "Hacker News", restingUnseenFormat: "Novidades no Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "As manchetes mais recentes do Hacker News e dos feeds que você escolher, na Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Histórias da primeira página com pelo menos esta pontuação.",
@@ -127,7 +125,7 @@ extension FeatureStrings {
         )
         case .tr: return NotchNewsStrings(
             title: "Haberler",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker News’te yeni: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Hacker News’tan ve seçtiğiniz akışlardan en yeni başlıklar, Dynamic Island’da.",
             hackerNews: "Hacker News",
             hackerNewsHint: "En az bu kadar puanı olan ön sayfa haberleri.",
@@ -149,7 +147,7 @@ extension FeatureStrings {
         )
         case .ru: return NotchNewsStrings(
             title: "Новости",
-            restingTitle: "Hacker News", restingUnseenFormat: "Новое на Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Свежие заголовки Hacker News и выбранных вами лент в Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Истории с первой страницы, набравшие не меньше этого числа очков.",
@@ -171,7 +169,7 @@ extension FeatureStrings {
         )
         case .es: return NotchNewsStrings(
             title: "Noticias",
-            restingTitle: "Hacker News", restingUnseenFormat: "Novedades en Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Los titulares más recientes de Hacker News y de los feeds que elijas, en la Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Historias de la portada con al menos estos puntos.",
@@ -193,7 +191,7 @@ extension FeatureStrings {
         )
         case .sk: return NotchNewsStrings(
             title: "Správy",
-            restingTitle: "Hacker News", restingUnseenFormat: "Nové na Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Najnovšie titulky z Hacker News a z kanálov, ktoré si vyberiete, v Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Príspevky z titulnej strany aspoň s toľkoto bodmi.",
@@ -215,7 +213,7 @@ extension FeatureStrings {
         )
         case .cs: return NotchNewsStrings(
             title: "Zprávy",
-            restingTitle: "Hacker News", restingUnseenFormat: "Nové na Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Nejnovější titulky z Hacker News a z kanálů, které si vyberete, v Dynamic Islandu.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Příspěvky z titulní strany alespoň s tolika body.",
@@ -237,7 +235,7 @@ extension FeatureStrings {
         )
         case .de: return NotchNewsStrings(
             title: "News",
-            restingTitle: "Hacker News", restingUnseenFormat: "Neu auf Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Die neuesten Schlagzeilen von Hacker News und den Feeds deiner Wahl, in der Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Beiträge der Titelseite mit mindestens so vielen Punkten.",
@@ -259,7 +257,7 @@ extension FeatureStrings {
         )
         case .fr: return NotchNewsStrings(
             title: "Actualités",
-            restingTitle: "Hacker News", restingUnseenFormat: "Nouveautés sur Hacker News : %d",
+            restingTitle: "Hacker News",
             hubDescription: "Les derniers titres de Hacker News et des flux de votre choix, dans la Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Les articles de la une ayant au moins ce nombre de points.",
@@ -281,7 +279,7 @@ extension FeatureStrings {
         )
         case .it: return NotchNewsStrings(
             title: "Notizie",
-            restingTitle: "Hacker News", restingUnseenFormat: "Novità su Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "I titoli più recenti di Hacker News e dei feed che scegli, nella Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Storie in prima pagina con almeno questi punti.",
@@ -303,7 +301,7 @@ extension FeatureStrings {
         )
         case .ja: return NotchNewsStrings(
             title: "ニュース",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker Newsの新着: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Hacker Newsと選んだフィードの最新の見出しをDynamic Islandに表示します。",
             hackerNews: "Hacker News",
             hackerNewsHint: "このポイント以上のトップページの記事。",
@@ -325,7 +323,7 @@ extension FeatureStrings {
         )
         case .ko: return NotchNewsStrings(
             title: "뉴스",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker News 새 글: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Hacker News와 선택한 피드의 최신 헤드라인을 Dynamic Island에 보여 줍니다.",
             hackerNews: "Hacker News",
             hackerNewsHint: "이 점수 이상인 첫 페이지 글.",
@@ -347,7 +345,7 @@ extension FeatureStrings {
         )
         case .uk: return NotchNewsStrings(
             title: "Новини",
-            restingTitle: "Hacker News", restingUnseenFormat: "Нове на Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Найновіші заголовки з Hacker News і вибраних вами стрічок у Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Дописи з першої сторінки щонайменше з такою кількістю балів.",
@@ -369,7 +367,7 @@ extension FeatureStrings {
         )
         case .zhHans: return NotchNewsStrings(
             title: "新闻",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker News 新文章：%d",
+            restingTitle: "Hacker News",
             hubDescription: "在灵动岛中显示 Hacker News 和所选订阅源的最新标题。",
             hackerNews: "Hacker News",
             hackerNewsHint: "首页中至少达到此分数的文章。",
@@ -391,7 +389,7 @@ extension FeatureStrings {
         )
         case .zhTW: return NotchNewsStrings(
             title: "新聞",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker News 新文章：%d",
+            restingTitle: "Hacker News",
             hubDescription: "在動態島中顯示 Hacker News 和所選訂閱來源的最新標題。",
             hackerNews: "Hacker News",
             hackerNewsHint: "首頁中至少達到此分數的文章。",
@@ -413,7 +411,7 @@ extension FeatureStrings {
         )
         case .zhHK: return NotchNewsStrings(
             title: "新聞",
-            restingTitle: "Hacker News", restingUnseenFormat: "Hacker News 新文章：%d",
+            restingTitle: "Hacker News",
             hubDescription: "在動態島中顯示 Hacker News 和所選訂閱來源的最新標題。",
             hackerNews: "Hacker News",
             hackerNewsHint: "首頁中至少達到此分數的文章。",
@@ -435,7 +433,7 @@ extension FeatureStrings {
         )
         case .ca: return NotchNewsStrings(
             title: "Notícies",
-            restingTitle: "Hacker News", restingUnseenFormat: "Novetats a Hacker News: %d",
+            restingTitle: "Hacker News",
             hubDescription: "Els titulars més recents de Hacker News i dels canals que triïs, a la Dynamic Island.",
             hackerNews: "Hacker News",
             hackerNewsHint: "Històries de la portada amb almenys aquests punts.",

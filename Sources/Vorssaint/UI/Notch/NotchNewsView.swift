@@ -40,28 +40,117 @@ struct NotchNewsSettingsControls: View {
     }
 }
 
-/// One wing of the closed island resting with Hacker News: its mark on the
-/// left, fainter with nothing new, and on the right how many stories arrived
-/// since the page was last looked at.
-struct NotchNewsRestingWing: View {
-    let leading: Bool
+/// The Hacker News story the resting island shows this minute, handed to
+/// what draws it. The story follows the clock, so both wings and every
+/// display change together, with a short cross-fade.
+private struct NotchNewsRestingStory<Content: View>: View {
     @ObservedObject private var news = NotchNewsService.shared
-    @ObservedObject private var l10n = L10n.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder let content: (NotchNewsItem?) -> Content
 
     var body: some View {
-        let text = FeatureStrings.notchNews(l10n.language)
-        if leading {
-            RoundedRectangle(cornerRadius: 2.5).fill(Color(.sRGB, red: 1, green: 0.4, blue: 0))
-                .frame(width: 11, height: 11)
-                .overlay(Text(verbatim: "Y").font(.system(size: 8, weight: .bold)).foregroundStyle(.white))
-                .opacity(news.unseenStoryCount == 0 ? 0.45 : 1)
-                .accessibilityElement()
-                .accessibilityLabel(text.restingTitle)
-        } else if let label = NotchNewsSupport.restingCountLabel(news.unseenStoryCount) {
-            Text(verbatim: label).font(.system(size: 9, weight: .medium)).monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .accessibilityLabel(text.restingUnseen(news.unseenStoryCount))
+        let interval = NotchNewsSupport.restingInterval
+        // Ticks on the clock's own minutes, where the story changes.
+        let start = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970 / interval).rounded(.down) * interval)
+        TimelineView(.periodic(from: start, by: interval)) { context in
+            let stories = news.restingStories
+            let story = NotchNewsSupport.restingIndex(at: context.date, count: stories.count).map { stories[$0] }
+            ZStack { content(story).id(story?.id).transition(.opacity) }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: story?.id)
+        }
+    }
+}
+
+enum NotchNewsResting {
+    static let font = NSFont.systemFont(ofSize: 10, weight: .medium)
+    static let markSide: CGFloat = 11
+    /// Between the mark and the words after it.
+    static let markGap: CGFloat = 5
+    /// Between the words and the camera, the same on both sides of it.
+    static let cameraGap: CGFloat = 6
+
+    static func width(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+
+    /// Hacker News' own mark, always at full strength.
+    static var mark: some View {
+        RoundedRectangle(cornerRadius: 2.5).fill(Color(.sRGB, red: 1, green: 0.4, blue: 0))
+            .frame(width: markSide, height: markSide)
+            .overlay(Text(verbatim: "Y").font(.system(size: 8, weight: .bold)).foregroundStyle(.white))
+    }
+
+    static func headline(_ text: String) -> some View {
+        Text(verbatim: text).font(Font(font as CTFont)).foregroundStyle(.white).lineLimit(1)
+    }
+}
+
+/// One wing of the closed island resting with Hacker News. A headline reads
+/// across the camera: the mark and its first words on the left, the rest on
+/// the right, each against the camera so the gap is the camera alone. In a
+/// wing too narrow for words, the mark and the story's points. Before the
+/// first reading, the mark alone.
+struct NotchNewsRestingWing: View {
+    let leading: Bool
+    let wing: CGFloat
+    /// What the wing keeps clear at the island's end, past its shoulder.
+    let edgeInset: CGFloat
+
+    /// What the left wing has for words.
+    private var leftRoom: CGFloat {
+        max(0, wing - edgeInset - NotchNewsResting.markSide - NotchNewsResting.markGap - NotchNewsResting.cameraGap)
+    }
+
+    var body: some View {
+        NotchNewsRestingStory { story in
+            content(story)
+                // The headline is read once, from the left wing.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)
+                .accessibilityHidden(!leading)
+        }
+    }
+
+    @ViewBuilder private func content(_ story: NotchNewsItem?) -> some View {
+        if wing < NotchNewsSupport.restingHeadlineWing {
+            // Both keep off the camera's edge, as the words of a headline do.
+            if leading {
+                NotchNewsResting.mark.padding(.leading, edgeInset).padding(.trailing, NotchNewsResting.cameraGap)
+            } else if let points = story?.points {
+                Text(verbatim: String(points)).font(.system(size: 9, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.9)
+                    .padding(.trailing, edgeInset).padding(.leading, NotchNewsResting.cameraGap)
+            }
+        } else {
+            let halves = NotchNewsSupport.restingSplit(story?.title ?? "", width: leftRoom, measure: NotchNewsResting.width)
+            HStack(spacing: 0) {
+                if leading {
+                    NotchNewsResting.mark
+                    Spacer(minLength: NotchNewsResting.markGap)
+                    NotchNewsResting.headline(halves.left).minimumScaleFactor(0.9)
+                } else {
+                    NotchNewsResting.headline(halves.right).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(leading ? .leading : .trailing, edgeInset)
+            .padding(leading ? .trailing : .leading, NotchNewsResting.cameraGap)
+            .frame(width: wing)
+        }
+    }
+}
+
+/// The capsule of a Mac without a camera housing resting with Hacker News:
+/// the mark and the headline on one line, cut at the capsule's end.
+struct NotchNewsRestingCapsule: View {
+    var body: some View {
+        NotchNewsRestingStory { story in
+            HStack(spacing: NotchNewsResting.markGap) {
+                NotchNewsResting.mark
+                if let story { NotchNewsResting.headline(story.title).truncationMode(.tail) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(story?.title ?? NotchNewsSupport.hackerNewsName)
         }
     }
 }

@@ -14,7 +14,7 @@ enum NotchNewsTests {
         featureContracts(suite)
         linkContracts(suite)
         serviceContracts(suite)
-        unseenContracts(suite)
+        restingHeadlineContracts(suite)
         restingContracts(suite)
         tileContracts(suite)
         sourceNameContracts(suite)
@@ -301,10 +301,10 @@ extension NotchNewsTests {
             let values = Mirror(reflecting: text).children.compactMap { $0.value as? String }
             suite.expect(!values.contains { $0.isEmpty || $0.contains("\u{2014}") || $0.contains("...") },
                          "every News string is written, without em dashes or three periods (\(language.rawValue))")
-            suite.expect(text.restingTitle == "Hacker News" && text.restingUnseenFormat.contains("Hacker News"),
+            suite.expect(text.restingTitle == "Hacker News",
                          "Hacker News keeps its own name (\(language.rawValue))")
             suite.expect([text.rejectedFormat, text.loadFailedFormat].allSatisfy { $0.contains("%@") }
-                            && [text.overLimitFormat, text.restingUnseenFormat, text.pointsOne, text.pointsFew, text.pointsMany,
+                            && [text.overLimitFormat, text.pointsOne, text.pointsFew, text.pointsMany,
                                 text.commentsOne, text.commentsFew, text.commentsMany].allSatisfy { $0.contains("%d") },
                          "formats take their value (\(language.rawValue))")
         }
@@ -461,34 +461,72 @@ extension NotchNewsTests {
         off.service.stop()
     }
 
-    /// The resting island's count: Hacker News stories that arrived since the
-    /// page was last looked at, never the ones already there at launch.
-    static func unseenContracts(_ suite: TestSuite) {
+    /// The resting island's headline: which story, how it reads across the
+    /// camera, how wide its wings are and what a click on it opens.
+    static func restingHeadlineContracts(_ suite: TestSuite) {
         func story(_ id: Int) -> NotchNewsItem {
-            NotchNewsItem(title: "S\(id)", link: URL(string: "https://s.example/\(id)")!, source: "Hacker News", date: nil,
-                          discussion: NotchNewsSupport.hackerNewsDiscussion(id: String(id)))
+            NotchNewsItem(title: "S\(id)", link: URL(string: "https://s.example/\(id)")!, source: NotchNewsSupport.hackerNewsName,
+                          date: nil, discussion: NotchNewsSupport.hackerNewsDiscussion(id: String(id)))
         }
-        let post = NotchNewsItem(title: "Post", link: URL(string: "https://b.example/post")!, source: "Blog", date: nil)
-        suite.expect(NotchNewsSupport.unseenStoryCount(items: [story(1), story(2), post], seen: []) == 2
-                        && NotchNewsSupport.unseenStoryCount(items: [story(1), story(2), post], seen: [story(2).id]) == 1
-                        && NotchNewsSupport.unseenStoryCount(items: [post], seen: []) == 0
-                        && NotchNewsSupport.unseenStoryCount(items: [], seen: [story(1).id]) == 0,
-                     "only Hacker News stories not seen yet count, never a feed's headlines")
-        suite.expect(NotchNewsSupport.seenStories([], adding: [story(1), post, story(2), story(1)]) == [story(1).id, story(2).id],
-                     "seeing the page remembers its Hacker News stories once each, and no feed headline")
-        let many = NotchNewsSupport.seenStories([], adding: (1...600).map(story))
-        suite.expect(many.count == NotchNewsSupport.maxSeenStories && many.first == story(101).id && many.last == story(600).id,
-                     "five hundred seen stories are remembered, and the oldest are forgotten first")
-        let again = NotchNewsSupport.seenStories(many, adding: [story(101), story(601)])
-        suite.expect(again.count == NotchNewsSupport.maxSeenStories && again.first == story(103).id
-                        && again.suffix(2) == [story(101).id, story(601).id],
-                     "a story seen again counts as newly seen, so one still on the page is not forgotten")
-        suite.expect(NotchNewsSupport.restingCountLabel(0) == nil && NotchNewsSupport.restingCountLabel(1) == "1"
-                        && NotchNewsSupport.restingCountLabel(9) == "9" && NotchNewsSupport.restingCountLabel(10) == "9+"
-                        && NotchNewsSupport.restingCountLabel(250) == "9+" && NotchNewsSupport.restingCountLabel(-1) == nil,
-                     "the resting count shows 1 to 9 as written, more as 9+, and none as nothing")
-        suite.expect(FeatureStrings.notchNews(.enUS).restingUnseen(3) == "New on Hacker News: 3",
-                     "the count is read aloud with what it counts")
+        let post = NotchNewsItem(title: "Post", link: URL(string: "https://blog.example/post")!, source: "Blog", date: nil)
+        suite.expect(NotchNewsSupport.restingStories([post, story(2), post, story(1)]) == [story(2), story(1)]
+                        && NotchNewsSupport.restingStories([post]).isEmpty,
+                     "the island rests with Hacker News stories only, in the page's order")
+
+        // Six points a character, so a width is a number of characters.
+        func split(_ title: String, _ characters: CGFloat) -> [String] {
+            let halves = NotchNewsSupport.restingSplit(title, width: characters * 6) { CGFloat($0.count) * 6 }
+            return [halves.left, halves.right]
+        }
+        suite.expect(split("Freenet 1.0", 13) == ["Freenet 1.0", ""], "a headline that fits stays left of the camera")
+        suite.expect(split("The Grug Brained Developer (2022)", 13) == ["The Grug", "Brained Developer (2022)"]
+                        && split("The Grug Brained Developer (2022)", 16) == ["The Grug Brained", "Developer (2022)"],
+                     "a longer one breaks after the last word that fits on the left")
+        suite.expect(split("Supercalifragilistic news", 10) == ["Supercalif", "ragilistic news"],
+                     "a first word too long for the left breaks between its letters")
+        suite.expect(split("日本語のニュースの見出しです", 5) == ["日本語のニ", "ュースの見出しです"],
+                     "a headline without spaces breaks between characters")
+        suite.expect(split("", 13) == ["", ""] && split("   ", 13) == ["", ""], "no headline is no text on either side")
+        suite.expect(split("Freenet 1.0", 0) == ["", "Freenet 1.0"], "with no room on the left everything goes right")
+
+        func index(_ seconds: TimeInterval, _ count: Int) -> Int? {
+            NotchNewsSupport.restingIndex(at: Date(timeIntervalSince1970: seconds), count: count)
+        }
+        suite.expect(index(0, 0) == nil && index(0, 3) == 0 && index(59.9, 3) == 0 && index(60, 3) == 1 && index(179, 3) == 2
+                        && index(180, 3) == 0 && index(-1, 3) == 2 && index(1_798_000_000, 1) == 0,
+                     "the story shown follows the clock, a minute each, and comes round again")
+        suite.expect((0..<600).allSatisfy { index(1_798_000_020 + Double($0) / 10, 7) == index(1_798_000_020, 7) },
+                     "within a minute every display and both wings read the same story")
+
+        let rooms: [(CGFloat?, CGFloat)] = [(nil, 0), (0, 0), (43, 0), (44, 44), (71, 44), (72, 72), (100, 100), (120, 120),
+                                           (400, 120)]
+        for (room, wing) in rooms {
+            let geometry = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), safeAreaTop: 33, cameraWidth: 185,
+                                         menuBarHeight: 33, compactSideRoom: room)
+            let name = room.map { "\(Int($0))" } ?? "no"
+            suite.expect(NotchNewsSupport.restingWingWidth(room: room) == wing && geometry.restingWingWidth(with: .news) == wing
+                            && geometry.collapsed(with: .news).width == geometry.cameraWidth + wing * 2
+                            && geometry.restingSize(showsContent: true, with: .news) == geometry.collapsed(with: .news),
+                         "with \(name) points of room a headline's wings are \(Int(wing)) wide")
+            let narrow: CGFloat = (room ?? 0) >= 44 ? 44 : 0
+            suite.expect(NotchIdleContent.allCases.filter { $0 != .news }.allSatisfy {
+                geometry.restingWingWidth(with: $0) == narrow && geometry.restingWingWidth == narrow
+                    && geometry.collapsed(with: $0) == geometry.collapsed
+                    && geometry.restingSize(showsContent: true, with: $0) == geometry.restingSize(showsContent: true)
+                    && geometry.restingSize(showsContent: false, with: $0) == geometry.restingSize(showsContent: false)
+            }, "and every other resting choice keeps its \(Int(narrow)) points (\(name) points of room)")
+        }
+        suite.expect(NotchNewsSupport.restingWingWidth(room: .infinity) == 120 && NotchNewsSupport.restingWingWidth(room: -5) == 0,
+                     "room without a limit or below nothing is still a sane wing")
+
+        suite.expect(NotchSupport.closedClickModule(activity: nil, restsWithNews: true, opensActivity: true) == .news
+                        && NotchSupport.closedClickModule(activity: .timer, restsWithNews: true, opensActivity: true) == .timer
+                        && NotchSupport.closedClickModule(activity: nil, restsWithNews: false, opensActivity: true) == nil
+                        && NotchSupport.closedClickModule(activity: .music, restsWithNews: false, opensActivity: true) == .music,
+                     "a click on the resting headline opens News, and a live activity still wins")
+        suite.expect(NotchSupport.closedClickModule(activity: nil, restsWithNews: true, opensActivity: false) == nil
+                        && NotchSupport.closedClickModule(activity: .timer, restsWithNews: true, opensActivity: false) == nil,
+                     "with opening the visible activity off, the headline opens nothing of its own either")
 
         let defaults = UserDefaults.standard
         let saved = [DefaultsKey.notchEnabled, DefaultsKey.notchNewsHackerNews, DefaultsKey.notchNewsHackerNewsMinPoints,
@@ -520,65 +558,44 @@ extension NotchNewsTests {
             h.service.refreshNow()
             h.answer()
         }
+        func shown() -> [String] { h.service.restingStories.map(\.title) }
         h.answers[hn] = .failed
         h.answers[a] = posts(1...1)
         h.service.syncWithPreferences()
+        suite.expect(shown().isEmpty, "before the first reading there is no headline")
         h.answer()
-        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.isEmpty, "a feed's headlines alone count nothing")
-        h.answers[hn] = stories(1...2)
-        read()
-        suite.expect(h.service.items.count == 3 && h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 2,
-                     "the first reading that answers is taken as seen, so starting shows no backlog")
-        h.answers[hn] = stories(1...4)
+        suite.expect(shown().isEmpty && h.service.items.count == 1, "a feed's headlines alone are not rested with")
+        h.answers[hn] = stories(1...3)
         h.answers[a] = posts(1...2)
         read()
-        suite.expect(h.service.items.count == 6 && h.service.unseenStoryCount == 2,
-                     "two new stories and a new feed headline later, two are unseen")
-        h.service.pause()
-        h.service.syncWithPreferences()
-        suite.expect(h.service.unseenStoryCount == 2, "the count stays while the island is away")
+        suite.expect(shown() == ["S1", "S2", "S3"] && h.service.items.count == 5,
+                     "the stories read are the ones shown, in the page's order, without the feed's")
         h.service.pageVisible = true
-        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 4, "opening the page clears the count")
-        h.answers[hn] = stories(1...5)
-        read()
-        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 5,
-                     "a story read in while the page is open is seen already")
         h.service.pageVisible = false
-        h.answers[hn] = stories(1...6)
-        read()
-        suite.expect(h.service.unseenStoryCount == 1, "closed again, the next new story counts")
+        suite.expect(shown() == ["S1", "S2", "S3"], "looking at the page changes nothing at rest")
         h.answers[hn] = .failed
         read()
-        suite.expect(h.service.unseenStoryCount == 0, "with Hacker News unreachable there is nothing to count")
-        h.answers[hn] = stories(1...6)
-        read()
-        suite.expect(h.service.unseenStoryCount == 1, "and back, the unseen story is still the only one")
-
-        defaults.set(300, forKey: DefaultsKey.notchNewsHackerNewsMinPoints)
-        let hn300 = NotchNewsSupport.hackerNewsURL(minPoints: 300)
-        h.answers[hn300] = stories(20...29)
+        suite.expect(shown() == ["S1", "S2", "S3"] && h.service.items.count == 2
+                        && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+                     "a reading that fails keeps the last stories at rest")
+        h.service.pause()
         h.service.syncWithPreferences()
-        h.answer()
-        suite.expect(h.service.unseenStoryCount == 0, "other minimum points bring another page, taken as seen like the first")
+        suite.expect(shown() == ["S1", "S2", "S3"], "and so does the island being away")
+        h.answers[hn] = stories(2...5)
+        read()
+        suite.expect(shown() == ["S2", "S3", "S4", "S5"], "the next reading that answers replaces them")
+
         defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
         h.service.syncWithPreferences()
+        suite.expect(shown().isEmpty, "Hacker News switched off shows no story from that moment")
         h.answer()
         defaults.set(true, forKey: DefaultsKey.notchNewsHackerNews)
-        h.answers[hn300] = stories(20...31)
         h.service.syncWithPreferences()
+        suite.expect(shown().isEmpty, "and back on, none until it is read again")
         h.answer()
-        suite.expect(h.service.unseenStoryCount == 0, "Hacker News switched off and on starts from what is there")
-        h.answers[hn300] = stories(20...44)
-        read()
-        suite.expect(h.service.unseenStoryCount == 13 && NotchNewsSupport.restingCountLabel(h.service.unseenStoryCount) == "9+",
-                     "many new stories are all counted")
+        suite.expect(shown() == ["S2", "S3", "S4", "S5"], "then they are back")
         h.service.stop()
-        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.isEmpty, "turned off, nothing seen is kept")
-        h.service.syncWithPreferences()
-        h.answer()
-        suite.expect(h.service.unseenStoryCount == 0 && h.service.seenStoryIDs.count == 25,
-                     "and starting again takes what is there as seen")
-        h.service.stop()
+        suite.expect(shown().isEmpty && h.service.items.isEmpty, "turned off, no story is kept")
     }
 
     /// Hacker News as what the closed island rests with: there only while the

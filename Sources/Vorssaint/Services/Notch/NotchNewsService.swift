@@ -29,20 +29,16 @@ final class NotchNewsService: ObservableObject {
     /// With more than one source a row says which it is from; alone, the
     /// name on every row tells nothing.
     @Published private(set) var showsSourceNames = false
-    /// Hacker News stories that arrived since the page was last looked at,
-    /// for the resting island.
-    @Published private(set) var unseenStoryCount = 0
-    /// Oldest first, in memory only.
-    private(set) var seenStoryIDs: [String] = []
+    /// The Hacker News stories last read, for the resting island: a reading
+    /// that fails keeps them. In memory only.
+    @Published private(set) var restingStories: [NotchNewsItem] = []
 
     private(set) var running = false
     private(set) var paused = false
     /// The page is on screen: opening it reads again when the last reading is old.
     var pageVisible = false {
         didSet {
-            guard pageVisible else { return }
-            markSeen(items)
-            if !oldValue { refreshIfDue(interval: NotchNewsSupport.appearInterval) }
+            if pageVisible, !oldValue { refreshIfDue(interval: NotchNewsSupport.appearInterval) }
         }
     }
 
@@ -54,9 +50,6 @@ final class NotchNewsService: ObservableObject {
     private var pending = 0
     private var sources: [NotchNewsSource] = []
     private var sourcesSignature = ""
-    /// The Hacker News source whose first reading was taken as seen, so the
-    /// stories already there at launch are not counted as new.
-    private var seededSource: NotchNewsSource?
 
     init(fetch: @escaping Fetcher = NotchNewsService.download, now: @escaping () -> Date = Date.init) {
         self.fetch = fetch
@@ -72,7 +65,8 @@ final class NotchNewsService: ObservableObject {
         sourcesSignature = signature
         hasSources = !wanted.isEmpty
         showsSourceNames = wanted.count > 1
-        if let seeded = seededSource, !wanted.contains(seeded) { seededSource = nil }
+        // Hacker News switched off takes its stories from the resting island at once.
+        if !restingStories.isEmpty, !wanted.contains(where: \.isHackerNews) { restingStories = [] }
         if !running {
             running = true
             paused = false
@@ -116,9 +110,7 @@ final class NotchNewsService: ObservableObject {
         failedHosts = []
         loading = false
         lastRefresh = nil
-        seededSource = nil
-        seenStoryIDs = []
-        unseenStoryCount = 0
+        restingStories = []
     }
 
     /// The page's refresh button; a tap right after a reading does nothing.
@@ -151,7 +143,6 @@ final class NotchNewsService: ObservableObject {
             items = []
             failedHosts = []
             loading = false
-            updateUnseen()
             return
         }
         loading = true
@@ -175,22 +166,10 @@ final class NotchNewsService: ObservableObject {
         loading = false
         items = NotchNewsSupport.merge(results.compactMap { $0 })
         failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
-        for case let (source, stories?) in zip(sources, results) where seededSource != source {
-            guard case .hackerNews = source else { continue }
-            seededSource = source
-            seenStoryIDs = NotchNewsSupport.seenStories(seenStoryIDs, adding: stories)
-        }
-        if pageVisible { markSeen(items) } else { updateUnseen() }
-    }
-
-    private func markSeen(_ items: [NotchNewsItem]) {
-        seenStoryIDs = NotchNewsSupport.seenStories(seenStoryIDs, adding: items)
-        updateUnseen()
-    }
-
-    private func updateUnseen() {
-        let count = NotchNewsSupport.unseenStoryCount(items: items, seen: seenStoryIDs)
-        if count != unseenStoryCount { unseenStoryCount = count }
+        // Only a reading Hacker News answered replaces what the island rests with.
+        guard zip(sources, results).contains(where: { $0.0.isHackerNews && $0.1 != nil }) else { return }
+        let stories = NotchNewsSupport.restingStories(items)
+        if stories != restingStories { restingStories = stories }
     }
 
     /// Opens a headline, or its discussion, in the default browser.

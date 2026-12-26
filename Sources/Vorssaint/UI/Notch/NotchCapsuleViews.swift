@@ -228,8 +228,7 @@ struct NotchCapsuleRestingView: View {
                     NotchAgentRestingWing(leading: true)
                     NotchAgentRestingWing(leading: false)
                 case .news:
-                    NotchNewsRestingWing(leading: true)
-                    NotchNewsRestingWing(leading: false)
+                    NotchNewsRestingCapsule()
                 case .music:
                     if let artwork = music.artwork {
                         NotchMusicCover(artwork: artwork, side: CapsuleLayout.artworkSide(geometry),

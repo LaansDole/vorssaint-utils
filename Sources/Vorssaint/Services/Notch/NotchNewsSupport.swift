@@ -37,6 +37,11 @@ enum NotchNewsSource: Hashable {
         case .feed(let url): return url.host ?? url.absoluteString
         }
     }
+
+    var isHackerNews: Bool {
+        if case .hackerNews = self { return true }
+        return false
+    }
 }
 
 /// The feed addresses typed in Settings, one per line, sorted into the ones
@@ -243,28 +248,51 @@ enum NotchNewsSupport {
     /// clock reads as new, never as "in 2 hours".
     static func ageReference(_ date: Date, now: Date) -> Date { min(date, now) }
 
-    // MARK: Resting count
+    // MARK: Resting headline
 
-    /// How many stories the resting count remembers as seen.
-    static let maxSeenStories = 500
+    /// How long the resting island shows one story before the next.
+    static let restingInterval: TimeInterval = 60
+    /// A wing wide enough to read a headline in, when the menus leave it.
+    static let restingWing: CGFloat = 120
+    /// Narrower than this a wing reads no words: the mark and the points then.
+    static let restingHeadlineWing: CGFloat = 72
+    /// The wing every resting choice has.
+    static let restingCompactWing: CGFloat = 44
 
-    /// Hacker News stories not seen yet. Feed headlines never count.
-    static func unseenStoryCount(items: [NotchNewsItem], seen: [String]) -> Int {
-        let seen = Set(seen)
-        return items.filter { $0.discussion != nil && !seen.contains($0.id) }.count
+    /// A wing of the island resting with a headline, in the `room` the menus
+    /// leave beside the camera: the same for every headline, so the island
+    /// never changes width as they change.
+    static func restingWingWidth(room: CGFloat?) -> CGFloat {
+        let available = min(restingWing, max(0, room ?? 0)).rounded(.down)
+        return available >= restingHeadlineWing ? available : available >= restingCompactWing ? restingCompactWing : 0
     }
 
-    /// The seen stories with these as the newest of them; past `limit` the
-    /// oldest are forgotten.
-    static func seenStories(_ seen: [String], adding items: [NotchNewsItem], limit: Int = maxSeenStories) -> [String] {
-        var added = Set<String>()
-        let ids = items.filter { $0.discussion != nil && added.insert($0.id).inserted }.map(\.id)
-        return Array((seen.filter { !added.contains($0) } + ids).suffix(limit))
+    /// What the island rests with: Hacker News stories, in the page's order.
+    static func restingStories(_ items: [NotchNewsItem]) -> [NotchNewsItem] {
+        items.filter { $0.discussion != nil }
     }
 
-    /// What the resting island shows for a count: nothing for none, "9+" past nine.
-    static func restingCountLabel(_ count: Int) -> String? {
-        count <= 0 ? nil : count > 9 ? "9+" : String(count)
+    /// Which of `count` stories shows at `date`: one a minute by the clock,
+    /// so both wings and every display read the same one.
+    static func restingIndex(at date: Date, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        let minute = Int((date.timeIntervalSince1970 / restingInterval).rounded(.down))
+        return (minute % count + count) % count
+    }
+
+    /// A headline read across the camera: on the left the words that fit in
+    /// `width`, on the right the rest. A first word too long for the left,
+    /// as in a script without spaces, breaks between characters.
+    static func restingSplit(_ title: String, width: CGFloat, measure: (String) -> CGFloat) -> (left: String, right: String) {
+        let words = title.split(separator: " ")
+        guard !words.isEmpty else { return ("", "") }
+        var fitted = 0
+        while fitted < words.count, measure(words[...fitted].joined(separator: " ")) <= width { fitted += 1 }
+        if fitted > 0 { return (words[..<fitted].joined(separator: " "), words[fitted...].joined(separator: " ")) }
+        let line = words.joined(separator: " ")
+        var end = line.startIndex
+        while end < line.endIndex, measure(String(line[...end])) <= width { end = line.index(after: end) }
+        return (line[..<end].trimmingCharacters(in: .whitespaces), line[end...].trimmingCharacters(in: .whitespaces))
     }
 
     // MARK: Merging

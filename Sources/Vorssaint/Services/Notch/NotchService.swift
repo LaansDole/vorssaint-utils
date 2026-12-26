@@ -556,6 +556,11 @@ final class NotchService: ObservableObject {
         return content == .battery && !PowerSampler.hasInternalBattery ? .none : content
     }
 
+    /// The closed island shows Hacker News at rest: a click then opens News.
+    var restsWithNews: Bool {
+        idleContent == .news && (geometry.floats || geometry.restingWingWidth(with: .news) > 0)
+    }
+
     /// The companion as the island last synced its preferences. The views
     /// read this rather than the live preference, so switching it off takes
     /// it away only once its farewell is set up, with no frame between where
@@ -1093,7 +1098,7 @@ final class NotchService: ObservableObject {
                                           reach: named.map { ($0.leading - $0.trailing) / 2 } ?? 0)
                 : resting
         }
-        let resting = geometry.restingSize(showsContent: idleContent != .none || mascotShows(on: geometry))
+        let resting = geometry.restingSize(showsContent: idleContent != .none || mascotShows(on: geometry), with: idleContent)
         return hoverEmphasized ? NotchHoverEmphasis.size(from: resting, geometry: geometry) : resting
     }
 
@@ -1509,8 +1514,10 @@ final class NotchService: ObservableObject {
     var reopeningDestination: (module: NotchModule, appPanel: Bool, sections: Bool) {
         if !expanded {
             let opensActivity = UserDefaults.standard.object(forKey: DefaultsKey.notchOpensActivity) as? Bool ?? true
+            // Resting with a headline, it opens News as an activity opens its page.
             let activity = notice?.notificationID != nil ? NotchModule.notifications
-                : opensActivity ? compactActivity?.module : nil
+                : NotchSupport.closedClickModule(activity: compactActivity?.module, restsWithNews: restsWithNews,
+                                                 opensActivity: opensActivity)
             if let activity, modules.contains(activity) { return (activity, false, false) }
             if UserDefaults.standard.bool(forKey: DefaultsKey.notchReturnHome) {
                 let saved = UserDefaults.standard.string(forKey: DefaultsKey.notchHomeModule) ?? ""
@@ -3572,7 +3579,8 @@ final class NotchService: ObservableObject {
     /// for that display, or the island at rest there.
     private func mirrorSurface(on base: NotchGeometry, activity: NotchCompactActivity?) -> (strip: NotchGeometry, size: CGSize) {
         guard let activity else {
-            return (base, base.restingSize(showsContent: !base.floats && (idleContent != .none || mascotShows(on: base))))
+            return (base, base.restingSize(showsContent: !base.floats && (idleContent != .none || mascotShows(on: base)),
+                                           with: idleContent))
         }
         let companion = compactCompanion
         if base.floats { return (base, capsuleStripSize(for: activity, companion: companion, geometry: base)) }
@@ -5783,13 +5791,13 @@ extension NotchService {
 
     /// Where it rests in the closed island.
     private var mascotClosedTrack: NotchMascotTrack {
-        NotchMascotSupport.track(stripWidth: geometry.collapsed.width, stripHeight: geometry.stripHeight,
-                                 wing: geometry.restingWingWidth, cameraWidth: geometry.cameraWidth,
+        NotchMascotSupport.track(stripWidth: geometry.collapsed(with: idleContent).width, stripHeight: geometry.stripHeight,
+                                 wing: geometry.restingWingWidth(with: idleContent), cameraWidth: geometry.cameraWidth,
                                  floats: false, bodyHeight: geometry.stripBodyHeight, side: mascotSide)
     }
 
     /// Its centre's offset from the camera's where it rests closed.
-    private var mascotClosedOffset: CGFloat { mascotClosedTrack.rest - geometry.collapsed.width / 2 }
+    private var mascotClosedOffset: CGFloat { mascotClosedTrack.rest - geometry.collapsed(with: idleContent).width / 2 }
 
     /// The companion moved to the camera's other side in Settings: from where
     /// it rested it goes behind the camera, across, and out on the new side.
