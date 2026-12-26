@@ -9,6 +9,7 @@ enum NotchNewsTests {
         rssContracts(suite)
         titleContracts(suite)
         atomContracts(suite)
+        escapedTitleContracts(suite)
         dateContracts(suite)
         hackerNewsContracts(suite)
         mergeContracts(suite)
@@ -217,6 +218,28 @@ enum NotchNewsTests {
                      "the alternate link is the entry's page wherever it is listed, and a link without rel is one")
         suite.expect(items.map(\.date) == [time("2026-12-20T08:15:30Z").addingTimeInterval(0.25), time("2026-12-19T00:00:00Z")],
                      "published wins over updated, with fractions of a second and an offset; updated stands in alone")
+    }
+
+    /// Feeds hand over titles as HTML more often than as plain text, WordPress
+    /// among them; Atom says which it is.
+    private static func escapedTitleContracts(_ suite: TestSuite) {
+        func atomTitle(_ title: String) -> String? {
+            let xml = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title type=\"html\">Tom &amp;amp; Co</title><entry>\(title)"
+                + "<link href=\"https://w.example/1\"/></entry></feed>"
+            return NotchNewsSupport.feedItems(from: Data(xml.utf8), feed: feed)?.first.map { "\($0.source): \($0.title)" }
+        }
+        suite.expect(atomTitle("<title type=\"html\"><![CDATA[WordPress 6.7 &#8220;Rollins&#8221; &amp; more]]></title>")
+                        == "Tom & Co: WordPress 6.7 “Rollins” & more",
+                     "an Atom title written as HTML reads as text, not as its character codes")
+        suite.expect(atomTitle("<title type=\"html\">AT&amp;amp;T: it&amp;#8217;s fine</title>") == "Tom & Co: AT&T: it’s fine",
+                     "escaped or in CDATA alike")
+        suite.expect(atomTitle("<title>Why &amp;amp; is not &amp;</title>") == "Tom & Co: Why &amp; is not &"
+                        && atomTitle("<title type=\"text\">Use &amp;lt;b&amp;gt;</title>") == "Tom & Co: Use &lt;b&gt;",
+                     "one that is plain text keeps every character")
+        let rss = "<rss><channel><title>B</title><item><title><![CDATA[Fish &amp; chips &#8211; R&D; &#x202E;now &#0;]]></title>"
+            + "<link>https://example.com/1</link></item></channel></rss>"
+        suite.expect(NotchNewsSupport.feedItems(from: Data(rss.utf8), feed: feed)?.first?.title == "Fish & chips – R&D; now",
+                     "RSS, which cannot say, reads the codes as well, and a hidden character spelled out as one is still left out")
     }
 
     private static func dateContracts(_ suite: TestSuite) {

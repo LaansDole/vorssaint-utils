@@ -366,6 +366,8 @@ private final class FeedReader: NSObject, XMLParserDelegate {
     private var path: [String] = []
     private var entry: Entry?
     private var text = ""
+    /// The title being read is HTML, which spells characters as codes.
+    private var isHTML = false
     /// An Atom entry's alternate link wins over any other it lists.
     private var hasAlternate = false
 
@@ -383,6 +385,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         if element == "item" || element == "entry" {
             entry = Entry()
             hasAlternate = false
+        } else if element == "title" {
+            // RSS has no way to say so, and writes HTML more often than not.
+            isHTML = path.first == "rss" || attributes["type"] == "html"
         } else if element == "link", entry != nil, let href = attributes["href"] {
             let relation = attributes["rel"] ?? "alternate"
             if relation == "alternate" {
@@ -417,12 +422,12 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         // `author` is someone else's.
         let parent = path.dropLast().last
         guard entry != nil else {
-            if element == "title", parent == "channel" || parent == "feed", feedTitle.isEmpty { feedTitle = text }
+            if element == "title", parent == "channel" || parent == "feed", feedTitle.isEmpty { feedTitle = title }
             return
         }
         guard parent == "item" || parent == "entry" else { return }
         switch element {
-        case "title": entry?.title = text
+        case "title": entry?.title = title
         case "link" where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasAlternate:
             entry?.link = text
         case "pubdate", "dc:date", "published": entry?.date = text
@@ -430,5 +435,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         case "updated" where entry?.date.isEmpty == true: entry?.date = text
         default: break
         }
+    }
+
+    private var title: String {
+        isHTML ? CFXMLCreateStringByUnescapingEntities(nil, text as CFString, nil) as String : text
     }
 }
