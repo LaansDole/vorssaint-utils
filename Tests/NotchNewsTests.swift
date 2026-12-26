@@ -148,6 +148,8 @@ enum NotchNewsTests {
         suite.expect(FeatureStrings.notchNews(.enUS).overLimit == "Only the first 10 feeds are read."
                         && AppLanguage.allCases.allSatisfy { FeatureStrings.notchNews($0).overLimit.contains("10") },
                      "too many feeds are told how many are read, not how many are left out")
+        suite.expect(NotchNewsSupport.feeds(from: "not a feed\nnot a feed\n  not a feed").rejected == ["not a feed"],
+                     "the same bad line typed again is named once, as each message is told apart by its line")
         suite.expect(NotchNewsSupport.allowsRequest(to: URL(string: "https://example.com/a"))
                         && !NotchNewsSupport.allowsRequest(to: URL(string: "http://example.com/a"))
                         && !NotchNewsSupport.allowsRequest(to: URL(string: "file:///tmp/a"))

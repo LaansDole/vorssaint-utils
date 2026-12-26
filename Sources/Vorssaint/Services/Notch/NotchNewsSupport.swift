@@ -80,7 +80,10 @@ enum NotchNewsSupport {
         for line in text.components(separatedBy: .newlines) {
             let entry = line.trimmingCharacters(in: .whitespaces)
             guard !entry.isEmpty else { continue }
-            guard let url = feedURL(entry) else { list.rejected.append(entry); continue }
+            guard let url = feedURL(entry) else {
+                if seen.insert(entry).inserted { list.rejected.append(entry) }
+                continue
+            }
             guard seen.insert(url.absoluteString).inserted else { continue }
             if list.urls.count < maxFeeds { list.urls.append(url) } else { list.overLimit += 1 }
         }
