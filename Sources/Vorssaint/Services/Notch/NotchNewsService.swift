@@ -49,6 +49,8 @@ final class NotchNewsService: ObservableObject {
     private var timer: Timer?
     private var generation = 0
     private var results: [[NotchNewsItem]?] = []
+    /// What each source last gave: a reading that fails keeps it.
+    private var read: [NotchNewsSource: [NotchNewsItem]] = [:]
     private var pending = 0
     /// Ends each request of the reading under way.
     private var cancels: [() -> Void] = []
@@ -114,6 +116,7 @@ final class NotchNewsService: ObservableObject {
         sourcesSignature = ""
         hasSources = false
         showsSourceNames = false
+        read = [:]
         items = []
         failedHosts = []
         lastRefresh = nil
@@ -169,6 +172,7 @@ final class NotchNewsService: ObservableObject {
         let sources = sources
         lastRefresh = now()
         guard !sources.isEmpty else {
+            read = [:]
             items = []
             failedHosts = []
             return
@@ -193,7 +197,9 @@ final class NotchNewsService: ObservableObject {
     private func finish(sources: [NotchNewsSource]) {
         loading = false
         cancels = []
-        items = NotchNewsSupport.merge(results.compactMap { $0 })
+        for (source, result) in zip(sources, results) where result != nil { read[source] = result }
+        read = read.filter { sources.contains($0.key) }
+        items = NotchNewsSupport.merge(sources.compactMap { read[$0] })
         failedHosts = zip(sources, results).compactMap { $0.1 == nil ? $0.0.host : nil }
         // Only a reading Hacker News answered replaces what the island rests
         // with. Its own stories, in the page's order: busy feeds can fill the

@@ -469,8 +469,9 @@ extension NotchNewsTests {
         h.answers[c] = .data(Data("<rss><channel><item><title>From C</title><link>https://c.example/1</link></item></channel></rss>".utf8))
         h.answers[hn] = .data(Data("<html>".utf8))
         h.answer()
-        suite.expect(h.service.items.map(\.title) == ["From A", "From C"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
-                     "an answer that is not the search's counts as a failure of that source alone")
+        suite.expect(h.service.items.map(\.title) == ["From A", "Story", "From C"]
+                        && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+                     "an answer that is not the search's is a failure of that source alone, and what it last gave stays")
         h.requests = []
         h.service.refreshNow()
         suite.expect(h.requests.isEmpty, "the refresh button waits a few seconds after a reading")
@@ -482,12 +483,12 @@ extension NotchNewsTests {
 
         suite.expect(h.cancelled.isEmpty, "a reading left alone is never cut short")
         h.service.pause()
-        suite.expect(h.service.paused && !h.service.loading && h.service.items.count == 2,
+        suite.expect(h.service.paused && !h.service.loading && h.service.items.count == 3,
                      "pausing with the island keeps what was read and forgets the reading under way")
         suite.expect(h.cancelled == [hn, a, c], "and its requests end there, with none left on the network behind a locked Mac")
         h.cancelled = []
         h.answer()
-        suite.expect(h.service.items.map(\.title) == ["From A", "From C"],
+        suite.expect(h.service.items.map(\.title) == ["From A", "Story", "From C"],
                      "an answer that arrives while paused is dropped")
         h.requests = []
         h.service.syncWithPreferences()
@@ -528,8 +529,17 @@ extension NotchNewsTests {
         h.settle()
         suite.expect(h.requests == [hn, a], "a changed feed list is read soon after, without the feed removed")
         h.answer()
-        suite.expect(h.service.items.map(\.title) == ["From A"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
+        suite.expect(h.service.items.map(\.title) == ["From A", "Story"] && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
                      "the removed feed's headlines go with it")
+        let whole = h.answers
+        h.answers = [:]
+        h.now = h.now.addingTimeInterval(NotchNewsSupport.manualInterval)
+        h.service.refreshNow()
+        h.answer()
+        suite.expect(h.service.items.map(\.title) == ["From A", "Story"]
+                        && h.service.failedHosts == [NotchNewsSupport.hackerNewsName, "a.example"],
+                     "with no network at all the page keeps its headlines and names what it could not read")
+        h.answers = whole
 
         defaults.set(false, forKey: DefaultsKey.notchNewsHackerNews)
         defaults.set("", forKey: DefaultsKey.notchNewsFeeds)
@@ -680,9 +690,9 @@ extension NotchNewsTests {
         suite.expect(shown() == ["S1", "S2", "S3"], "looking at the page changes nothing at rest")
         h.answers[hn] = .failed
         read()
-        suite.expect(shown() == ["S1", "S2", "S3"] && h.service.items.count == 2
+        suite.expect(shown() == ["S1", "S2", "S3"] && h.service.items.count == 5
                         && h.service.failedHosts == [NotchNewsSupport.hackerNewsName],
-                     "a reading that fails keeps the last stories at rest")
+                     "a reading that fails keeps the last stories, at rest as on the page")
         h.service.pause()
         h.service.syncWithPreferences()
         suite.expect(shown() == ["S1", "S2", "S3"], "and so does the island being away")
